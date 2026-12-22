@@ -1,0 +1,31 @@
+[project]
+name = "laddu"
+version = "0.1.0"
+description = "Lightweight offline command-line assistant"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+    "psutil>=7,<8",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+]
+
+[project.scripts]
+laddu = "laddu.main:main"
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.17,<0.18"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"

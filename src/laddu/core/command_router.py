@@ -1,0 +1,46 @@
+"""Match complete phrases against a fixed set of local handlers."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+MAX_COMMAND_LENGTH = 256
+
+
+@dataclass(frozen=True)
+class Command:
+    """A primary phrase and any aliases share a single action."""
+
+    phrases: tuple[str, ...]
+    run: Callable[[], str]
+    exits: bool = False
+
+
+def _normalize(text: str) -> str:
+    words = text.casefold().replace("’", "'").split()
+    return " ".join(words).rstrip("?!.").rstrip()
+
+
+class CommandRouter:
+    """Use the same command definitions for lookup and help."""
+
+    def __init__(self, commands: list[Command]) -> None:
+        self._commands = [*commands, Command(("help",), self.help_text)]
+        self._lookup: dict[str, Command] = {}
+        for command in self._commands:
+            for phrase in command.phrases:
+                key = _normalize(phrase)
+                if not key or key in self._lookup:
+                    raise ValueError(f"Invalid or duplicate command phrase: {phrase!r}")
+                self._lookup[key] = command
+
+    def resolve(self, text: str) -> Command | None:
+        """Ignore case and extra whitespace, rejecting oversized input."""
+        if len(text) > MAX_COMMAND_LENGTH:
+            return None
+        return self._lookup.get(_normalize(text))
+
+    def help_text(self) -> str:
+        """List every accepted phrase, grouping aliases together."""
+        lines = ["Here are the commands I currently support."]
+        lines.extend("  " + " / ".join(cmd.phrases) for cmd in self._commands)
+        return "\n".join(lines)
