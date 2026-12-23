@@ -1,14 +1,13 @@
 # Development roadmap
 
-Milestone 1 is the working CLI in version 0.1.0. Advance when the current
-features are stable and the checks in the README pass. Later work has no fixed
-timeline.
+The text CLI and optional voice mode are implemented. Later milestones have
+no fixed timeline.
 
 | Milestone | Objective | Status |
 | --- | --- | --- |
 | 1 | Python core and CLI | Implemented |
-| 2 | Speech recognition and text-to-speech | Next |
-| 3 | Wake word detection | Planned |
+| 2 | Speech recognition and text-to-speech | Implemented |
+| 3 | Wake word detection | Next |
 | 4 | LLM integration | Planned |
 | 5 | Linux desktop automation | Planned |
 | 6 | Desktop GUI | Planned |
@@ -19,5 +18,6 @@ timeline.
 | 11 | macOS support | Planned |
 | 12 | Testing, packaging and release | Planned |
 
-For milestone 2, measure CPU-only speech processing on the 8 GB machine before
-choosing model sizes. Keep the text CLI usable independently of audio components.
+Before milestone 3, check recognition accuracy in a real room and measure
+end-to-end latency using the intended microphone and speakers. The current
+version listens only on an explicit Enter press.

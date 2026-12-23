@@ -13,6 +13,15 @@ dependencies = [
 [project.scripts]
 laddu = "laddu.main:main"
 
+[project.optional-dependencies]
+voice = [
+    "numpy>=2,<3",
+    "pywhispercpp>=1.5.1,<2",
+    "sherpa-onnx==1.13.8",
+    "sherpa-onnx-core==1.13.8",
+    "sounddevice>=0.5,<1",
+]
+
 [dependency-groups]
 dev = ["pytest>=9,<10", "ruff>=0.17,<0.18"]
 

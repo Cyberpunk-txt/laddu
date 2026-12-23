@@ -39,13 +39,39 @@ there so skills remain independent of terminal input. Keep host-specific logic i
 `platforms/`. Test the response, aliases and relevant failure cases. Help updates
 automatically. Never treat an input phrase as executable code.
 
+## Voice mode
+
+The CLI opts in with `--voice`. Transcripts use the same `Assistant.respond`
+path as typed text. The command router never receives a recording. Text mode
+starts without importing NumPy, PortAudio or either inference engine.
+
+| Module | Responsibility |
+| --- | --- |
+| `voice/models.py` | Check local model paths. An explicit setup command downloads and verifies the models in temporary storage before moving them into place. |
+| `voice/session.py` | Check the optional dependencies, limit worker lifetime, validate transcripts and send replies over stdin. |
+| `voice/worker.py` | Use sounddevice for one four-second recording or one blocking playback. |
+| `voice/engines.py` | Reject near-silence and run Whisper.cpp Tiny English Q5_1 or Sherpa-ONNX Lessac INT8 on the CPU. |
+
+Only an empty Enter starts a recording. The microphone closes before inference.
+Captured samples are mono float32 at 16 kHz. A recognized phrase is printed and
+routed, then a separate worker speaks the reply. Help reads each primary phrase
+once. Playback finishes before the next prompt. No wake word or passive listening
+is active.
+
+Each operation uses a fresh foreground process with two inference threads.
+This adds model loading time but releases native memory after each operation,
+keeps both models from occupying RAM together and isolates native library failures.
+Workers have timeouts and no shell. Native stderr is suppressed to avoid exposing
+private data. The CLI can continue with typed input or printed replies after an
+audio error.
+
 ## Resource use
 
-The app runs in one thread. Only the CPU command waits for a sampling interval,
-which gives a meaningful first reading without a polling task. There are no
-model downloads, scheduled jobs or application network calls.
+The idle CLI runs in one thread. Only the CPU command waits for a sampling
+interval among the text skills. There are no scheduled jobs or runtime network
+calls.
 
-Local Linux measurements used Python 3.12.15, uv 0.13.0 and an already synced
+The original text CLI measurements used Python 3.12.15, uv 0.13.0 and an already synced
 environment. uv ran in offline mode. A separate driver timed the process and
 read replies through pipes. These observations describe this host and workload.
 
@@ -60,6 +86,19 @@ The uv launcher separately used 29.2 MB RSS and 0.0% idle CPU. RSS counts
 resident pages and can include shared memory. The response sample covered five
 runs of each primary query, help and an unknown phrase. The CPU sample was the
 slowest. First installation time and cold-boot performance were not measured.
+
+In a separate Linux voice test, the Python process reached its first prompt
+through uv in 286 ms, used 35.4 MB RSS and measured 0.0% CPU over three idle
+seconds. uv used another 29.7 MB. A virtual ALSA device supplied a synthesized
+“What time is it?” and captured the spoken answer. Sampling about every 25 ms
+showed worker RSS peaks of 152.3 MB for recognition and 120.7 MB for speech
+output. Both workers had exited at the next prompt. The Python process then
+used 35.4 MB RSS.
+
+That turn took 6.5 seconds with file-backed audio running faster than real
+time. This includes worker startup and model loading. Real microphone capture
+and speaker playback add wall time. Voice processing exceeds the 500 ms target
+for simple text commands. These samples describe one machine and workload.
 
 ## Limits
 

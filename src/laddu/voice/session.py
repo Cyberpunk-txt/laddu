@@ -1,0 +1,74 @@
+"""Bounded, foreground speech operations with no models resident at idle."""
+
+import os
+import subprocess
+import sys
+from importlib.util import find_spec
+
+from laddu.core.command_router import MAX_COMMAND_LENGTH
+from laddu.voice.models import models_ready
+
+RECORD_SECONDS = 4
+
+
+class VoiceError(Exception):
+    """A safe, actionable diagnostic for the terminal."""
+
+
+def check_setup() -> None:
+    """Check for local assets without importing any native libraries."""
+    if any(
+        find_spec(name) is None
+        for name in ("numpy", "sounddevice", "pywhispercpp", "sherpa_onnx")
+    ):
+        raise VoiceError("Install speech dependencies with 'uv sync --extra voice'.")
+    if not models_ready():
+        raise VoiceError(
+            "Run 'uv run python -m laddu.voice.models' in the project root."
+        )
+
+
+def _run(action: str, *args: str, text: str = "", timeout: int) -> str:
+    """Keep private text off the command line and silence native diagnostics."""
+    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "laddu.voice.worker", action, *args],
+            input=text.encode(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=True,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        raise VoiceError(
+            "Audio operation timed out. Check your audio devices."
+        ) from None
+    except (OSError, subprocess.CalledProcessError):
+        if action == "listen":
+            raise VoiceError(
+                "Could not recognize speech. Check your microphone, "
+                "PortAudio and Whisper model."
+            ) from None
+        raise VoiceError(
+            "Could not speak. Check your speakers, PortAudio and Sherpa-ONNX model."
+        ) from None
+    return result.stdout.decode(errors="replace").strip()
+
+
+def listen() -> str:
+    """Reject empty, malformed or oversized transcripts before display."""
+    command = _run("listen", str(RECORD_SECONDS), timeout=RECORD_SECONDS + 12)
+    if not command or not command.isprintable() or len(command) > MAX_COMMAND_LENGTH:
+        raise VoiceError("No clear command heard. Press Enter to try again.")
+    return command
+
+
+def speak(text: str) -> None:
+    """Read the reply aloud, omitting redundant aliases in the help listing."""
+    if "\n" in text:
+        heading, *commands = text.splitlines()
+        phrases = [line.split(" / ")[0].strip() for line in commands]
+        text = f"{heading} {', '.join(phrases)}."
+    _run("speak", text=text, timeout=45)

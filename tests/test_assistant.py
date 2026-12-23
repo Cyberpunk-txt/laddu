@@ -108,7 +108,7 @@ def test_configuration_precedence_and_cli(
     assert settings.debug is True
     commands = iter(["what is your name", "hello", "exit"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
-    assert main() == 0
+    assert main([]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "Mira: Hello, Kai! How can I help you today?",
         "Mira: My name is Mira. I am your personal AI assistant.",
@@ -133,7 +133,7 @@ def test_invalid_configuration_is_private(
     value: str,
 ) -> None:
     monkeypatch.setenv(key, value)
-    assert main() == 2
+    assert main([]) == 2
     error = capsys.readouterr().err
     assert key in error
     assert "private" not in error

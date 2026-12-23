@@ -1,9 +1,8 @@
 # Laddu 0.1.0
 
-Laddu is a local, text-based personal assistant for Python 3.12. It answers a
-fixed set of commands, reads the system clock and hardware counters on demand,
-and waits for terminal input between requests. It needs no account, API key,
-GPU, models or background service.
+Laddu is a local personal assistant for Python 3.12. It answers a fixed set of
+commands by keyboard or voice. Both modes work offline after setup, with no
+account, API key, GPU or background service. Text mode needs no speech models.
 
 ## Run
 
@@ -36,6 +35,44 @@ question marks, periods and exclamation points.
 Ctrl+C and end of input (Ctrl+D on Linux) also close the session. Unknown or
 oversized commands return a help hint. Laddu has no shell command handler.
 
+## Voice mode
+
+Run from the project root. Linux needs the PortAudio shared library and working
+default audio devices. For a fresh checkout, install the optional dependencies
+and download the English models once.
+
+```bash
+uv sync --extra voice
+uv run --extra voice python -m laddu.voice.models
+```
+
+Start a voice session offline.
+
+```bash
+uv run --offline --extra voice python -m laddu --voice
+```
+
+At `You:`, press **Enter on an empty line**, pause briefly for the microphone
+to open, then say **“What time is it?”** within four seconds. Laddu prints
+the transcript and reply, reads the reply aloud and waits for another Enter.
+You can also type a command to hear the answer. Say or type `exit` to finish.
+Ctrl+C stops the session, including during voice processing.
+
+The microphone opens only for a requested recording. Speech and recognition
+stay on the machine. The app saves no audio or transcript files. Transcripts
+are visible in the terminal, including its scrollback.
+
+- The [Whisper.cpp Tiny English model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en-q5_1.bin)
+  and [Sherpa-ONNX Lessac low INT8 voice](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)
+  download about 53 MB in total. Setup verifies SHA-256 checksums and installs
+  them in the ignored `.models/` folder. Ordinary sessions never run the downloader.
+- If models are missing, run the setup commands from this directory. For a
+  damaged installation, move `.models/` aside before rerunning setup.
+- If audio fails, check the OS default input and output, microphone permissions
+  and PortAudio. You can still type. Playback errors mute the rest of that session.
+- A plain `uv sync` can remove optional packages. Keep `--extra voice` on voice
+  runs. After voice setup, `.venv/bin/python -m laddu --voice` also works on Linux.
+
 ## Personalize
 
 Defaults work without a configuration file. To customize them, copy
@@ -60,13 +97,17 @@ Invalid settings produce a message naming the affected fields and exit status 2.
 
 ```bash
 uv run pytest
+uv run --extra voice pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
 
 Use `uv run ruff format .` to apply formatting. The lockfile pins dependencies.
 Runtime dependencies are psutil for system readings and Pydantic with
-pydantic-settings for configuration. pytest and Ruff are development tools.
+pydantic-settings for configuration. The voice extra uses pywhispercpp,
+Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
+tests include a real in-memory speech round trip when both models are present.
+No test uses physical audio devices. pytest and Ruff are development tools.
 
 See [architecture and measurements](docs/architecture.md), the
 [roadmap](docs/roadmap.md) and the [project specification](PROJECT.md).
