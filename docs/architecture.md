@@ -4,7 +4,7 @@
 
 1. `src/laddu/__main__.py` calls `main.py`. The installed `laddu` command uses
    the same entry point. Startup validates settings and configures logging.
-2. `main.run_cli` prints the greeting and blocks in `input()`. It prints replies,
+2. `main.run_cli` prints the greeting and waits for keyboard or wake input. It prints replies,
    handles Ctrl+C and EOF, and ends the session when a reply requests exit.
 3. `core/assistant.py` binds settings and a callable clock to the skills.
    `Assistant.respond` returns a `Reply` containing text and an exit flag. The
@@ -52,7 +52,7 @@ starts without importing NumPy, PortAudio or either inference engine.
 | `voice/worker.py` | Use sounddevice for one four-second recording or one blocking playback. |
 | `voice/engines.py` | Reject near-silence and run Whisper.cpp Tiny English Q5_1 or Sherpa-ONNX Lessac INT8 on the CPU. |
 
-Only an empty Enter starts a recording. The microphone closes before inference.
+In push-to-talk mode, an empty Enter starts a recording. The microphone closes before inference.
 Captured samples are mono float32 at 16 kHz. A recognized phrase is printed and
 routed, then a separate worker speaks the reply. Help reads each primary phrase
 once. Playback finishes before the next prompt. No wake word or passive listening
@@ -64,6 +64,27 @@ keeps both models from occupying RAM together and isolates native library failur
 Workers have timeouts and no shell. Native stderr is suppressed to avoid exposing
 private data. The CLI can continue with typed input or printed replies after an
 audio error.
+
+## Wake mode
+
+`--wake` selects a foreground listener. `voice/wake.py` keeps one Sherpa-ONNX
+GigaSpeech 3.3M keyword spotter and one Silero VAD instance loaded, each using
+one CPU thread. The bundled `voice/keywords.txt` maps English subword spellings
+of “Hey Laddu” to the same trigger. The listener reads 512 float32 samples
+at a time from a blocking PortAudio stream. It uses raw buffers so the main
+process can leave NumPy and Whisper in the short-lived voice workers.
+
+1. During sustained near-silence the listener skips neural inference. Silero
+   gates keyword processing during speech. An 18-frame rolling buffer preserves
+   the beginning of the phrase while Silero confirms speech.
+2. A keyword match resets the detectors and starts a fresh command buffer.
+   The user has five seconds to start speaking. The listener retains up to
+   576 ms before speech onset from **after** the trigger. This prevents clipping
+   short initial words. About 480 ms of silence ends the command. A timeout
+   after eight seconds of capture discards an incomplete command.
+3. The microphone closes before the command enters the transcription worker
+   over stdin. Replies follow the existing router and playback path. Only
+   after playback completes does the next listening cycle begin.
 
 ## Resource use
 
@@ -100,10 +121,26 @@ time. This includes worker startup and model loading. Real microphone capture
 and speaker playback add wall time. Voice processing exceeds the 500 ms target
 for simple text commands. These samples describe one machine and workload.
 
+In a separate wake-mode test, the Python process reached the listening prompt
+in 0.93 seconds with a virtual ALSA device and used 90.1 MB RSS. After a spoken
+turn it used 98.2 MB. In a separate ten-turn detector replay, RSS settled around
+99.3 MB. Ten seconds of paced silent frames used about 0.6% CPU. The silent-frame
+test excludes physical device overhead. These figures exclude uv and the
+temporary transcription and playback processes. Noise and speech increase CPU
+use. Measurements vary with host load.
+
+The keyword decoder uses 24 active paths, a boost of 2.0 and a threshold of
+0.12. During tuning, it detected 14 of 15 synthesized “Hey Laddu” samples
+with varying pronunciation and rejected five unrelated samples. These clips
+helped select the settings and do not measure real-world accuracy.
+
 ## Limits
 
 - The assistant recognizes registered phrases only. It keeps no history.
 - The OS may expose less RAM than the hardware label. Disk usage covers the
   root filesystem on Linux or the current drive root on Windows.
 - Battery information depends on hardware and OS support.
+- Wake mode expects a pause between the phrase and the command. A real room
+  may produce false activations or missed detections. Tests used synthetic
+  speech and virtual devices.
 - Linux was exercised locally. Windows and macOS still need native verification.

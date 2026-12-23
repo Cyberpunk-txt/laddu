@@ -2,7 +2,10 @@
 
 import sys
 
-from laddu.voice.engines import SAMPLE_RATE, synthesize, transcribe
+import numpy as np
+
+from laddu.voice import SAMPLE_RATE
+from laddu.voice.engines import synthesize, transcribe
 
 
 def listen(seconds: int) -> str:
@@ -32,6 +35,11 @@ if __name__ == "__main__":
     action = sys.argv[1]
     if action == "listen":
         sys.stdout.buffer.write(listen(int(sys.argv[2])).encode())
+    elif action == "transcribe":
+        samples = np.frombuffer(sys.stdin.buffer.read(), dtype=np.float32)
+        # VAD trims silence. Pad short commands for Whisper's audio window.
+        padded = np.pad(samples, (SAMPLE_RATE // 4, SAMPLE_RATE))
+        sys.stdout.buffer.write(transcribe(padded).encode())
     elif action == "speak":
         speak(sys.stdin.buffer.read().decode())
     else:

@@ -1,14 +1,14 @@
 # Development roadmap
 
-The text CLI and optional voice mode are implemented. Later milestones have
+The text CLI, push-to-talk and wake modes are implemented. Later milestones have
 no fixed timeline.
 
 | Milestone | Objective | Status |
 | --- | --- | --- |
 | 1 | Python core and CLI | Implemented |
 | 2 | Speech recognition and text-to-speech | Implemented |
-| 3 | Wake word detection | Next |
-| 4 | LLM integration | Planned |
+| 3 | Wake word detection | Implemented |
+| 4 | LLM integration | Next |
 | 5 | Linux desktop automation | Planned |
 | 6 | Desktop GUI | Planned |
 | 7 | Memory and personalization | Planned |
@@ -18,6 +18,5 @@ no fixed timeline.
 | 11 | macOS support | Planned |
 | 12 | Testing, packaging and release | Planned |
 
-Before milestone 3, check recognition accuracy in a real room and measure
-end-to-end latency using the intended microphone and speakers. The current
-version listens only on an explicit Enter press.
+Before milestone 4, check false activations and missed wake phrases with the
+intended microphone, accents and room noise. Keep local commands available offline.

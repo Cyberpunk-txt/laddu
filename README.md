@@ -35,7 +35,7 @@ question marks, periods and exclamation points.
 Ctrl+C and end of input (Ctrl+D on Linux) also close the session. Unknown or
 oversized commands return a help hint. Laddu has no shell command handler.
 
-## Voice mode
+## Push-to-talk voice mode
 
 Run from the project root. Linux needs the PortAudio shared library and working
 default audio devices. For a fresh checkout, install the optional dependencies
@@ -73,6 +73,41 @@ are visible in the terminal, including its scrollback.
 - A plain `uv sync` can remove optional packages. Keep `--extra voice` on voice
   runs. After voice setup, `.venv/bin/python -m laddu --voice` also works on Linux.
 
+## Hands-free wake mode
+
+Use the same voice extra and install the additional models once from the
+project root. This setup also installs any missing speech models.
+
+```bash
+uv sync --extra voice
+uv run --extra voice python -m laddu.voice.models --wake
+```
+
+Start the listener with the following command.
+
+```bash
+uv run --offline --extra voice python -m laddu --wake
+```
+
+1. When Laddu displays `Listening for "Hey Laddu"...`, say **“Hey Laddu”**.
+2. Pause until you see `Listening for your command...`, then say one command
+   such as **“What time is it?”**. Start within five seconds. Keep it under
+   eight seconds and pause for about half a second at the end.
+3. Laddu prints and speaks the answer, then waits for the next wake phrase.
+   Say “Hey Laddu”, pause, then say “exit” to quit. Ctrl+C also stops listening.
+
+Only `--wake` keeps the microphone open while waiting. It runs in the foreground
+and processes speech locally. Laddu discards pre-trigger audio, closes the
+microphone before transcription and playback, and listens again after playback.
+If no command follows, it returns to waiting. A device or setup failure falls
+back to keyboard input.
+
+Setup downloads about 18 MB for [Sherpa-ONNX keyword spotting](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models)
+and [Silero VAD](https://k2-fsa.github.io/sherpa/onnx/vad/silero-vad.html).
+Only the required INT8 model files and tokens remain in `.models/`, about 5.3 MiB
+extra. On Linux, run `.venv/bin/python -m laddu --wake` after setup to avoid the
+memory overhead of the uv launcher.
+
 ## Personalize
 
 Defaults work without a configuration file. To customize them, copy
@@ -87,8 +122,9 @@ LOG_LEVEL=INFO
 DEBUG=false
 ```
 
-Names and the reserved wake word accept 1–80 printable characters after trimming.
-The wake word is inactive. Log levels are DEBUG, INFO, WARNING, ERROR and CRITICAL.
+Names accept 1–80 printable characters after trimming. The bundled keyword
+tokens support only `WAKE_WORD=Hey Laddu`. Other phrases disable wake mode.
+Log levels are DEBUG, INFO, WARNING, ERROR and CRITICAL.
 Setting DEBUG to true enables debug logging regardless of LOG_LEVEL. Diagnostic
 messages go to stderr. Laddu does not save conversations or log raw input.
 Invalid settings produce a message naming the affected fields and exit status 2.

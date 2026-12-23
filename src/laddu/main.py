@@ -12,38 +12,59 @@ from laddu.core.assistant import Assistant
 from laddu.core.config import Settings
 from laddu.utils.logger import configure_logging
 from laddu.voice import session
+from laddu.voice.wake import WakeError, WakeListener
 
 logger = logging.getLogger(__name__)
 
 
-def run_cli(assistant: Assistant, *, voice: bool = False) -> None:
+def _read_command(voice: bool, listener: WakeListener | None) -> str:
+    """Use the selected input mode, returning only command text."""
+    if listener is not None:
+        command = session.listen(listener.capture())
+    else:
+        command = input("You: ")
+        if command or not voice:
+            return command
+        print(
+            f"Recording for {session.RECORD_SECONDS} seconds. "
+            "Pause briefly, then speak.",
+            flush=True,
+        )
+        command = session.listen()
+    print(f"Heard: {command}")
+    return command
+
+
+def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) -> None:
     """Block on input between commands and sign off once on interruption."""
     name = assistant.settings.assistant_name
-    print(f"{name}: {assistant.welcome()}")
-    if voice:
-        try:
-            session.check_setup()
-        except session.VoiceError as error:
-            print(f"Voice unavailable. {error} Using text mode.", file=sys.stderr)
-            voice = False
-    if voice:
-        print("Press Enter to speak or type a command. Replies will be read aloud.")
-    playback = voice
+    print(f"{name}: {assistant.welcome()}", flush=True)
+    listener = None
+    voice = voice or wake
     try:
+        if voice:
+            try:
+                session.check_setup()
+                if wake:
+                    listener = WakeListener(assistant.settings.wake_word)
+                else:
+                    print("Press Enter to speak or type a command. Replies are spoken.")
+            except (session.VoiceError, WakeError) as error:
+                print(f"Voice unavailable. {error} Using text mode.", file=sys.stderr)
+                voice = False
+        playback = voice
         while True:
-            command = input("You: ")
-            if voice and not command:
-                print(
-                    f"Recording for {session.RECORD_SECONDS} seconds. "
-                    "Pause briefly, then speak.",
-                    flush=True,
-                )
-                try:
-                    command = session.listen()
-                except session.VoiceError as error:
-                    print(error, file=sys.stderr)
-                    continue
-                print(f"Heard: {command}")
+            try:
+                command = _read_command(voice, listener)
+            except session.VoiceError as error:
+                print(error, file=sys.stderr)
+                continue
+            except WakeError as error:
+                print(f"{error} Using text mode.", file=sys.stderr)
+                listener = None
+                voice = playback = False
+                continue
+
             reply = assistant.respond(command)
             print(f"{name}: {reply.text}", flush=True)
             if playback:
@@ -66,6 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="press Enter to record one command and hear replies aloud",
     )
+    parser.add_argument(
+        "--wake",
+        action="store_true",
+        help='listen for "Hey Laddu" and speak replies until exit or Ctrl+C',
+    )
     args = parser.parse_args(argv)
     try:
         settings = Settings()
@@ -79,6 +105,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     configure_logging(settings.log_level, settings.debug)
     logger.debug("Starting CLI")
-    run_cli(Assistant(settings), voice=args.voice)
+    run_cli(Assistant(settings), voice=args.voice, wake=args.wake)
     logger.debug("Session ended")
     return 0

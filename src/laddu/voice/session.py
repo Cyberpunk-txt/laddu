@@ -1,4 +1,4 @@
-"""Bounded, foreground speech operations with no models resident at idle."""
+"""Bounded foreground operations for transcription and playback."""
 
 import os
 import subprocess
@@ -28,13 +28,13 @@ def check_setup() -> None:
         )
 
 
-def _run(action: str, *args: str, text: str = "", timeout: int) -> str:
+def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
     """Keep private text off the command line and silence native diagnostics."""
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
     try:
         result = subprocess.run(
             [sys.executable, "-m", "laddu.voice.worker", action, *args],
-            input=text.encode(),
+            input=payload,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=timeout,
@@ -46,7 +46,7 @@ def _run(action: str, *args: str, text: str = "", timeout: int) -> str:
             "Audio operation timed out. Check your audio devices."
         ) from None
     except (OSError, subprocess.CalledProcessError):
-        if action == "listen":
+        if action in ("listen", "transcribe"):
             raise VoiceError(
                 "Could not recognize speech. Check your microphone, "
                 "PortAudio and Whisper model."
@@ -57,11 +57,14 @@ def _run(action: str, *args: str, text: str = "", timeout: int) -> str:
     return result.stdout.decode(errors="replace").strip()
 
 
-def listen() -> str:
-    """Reject empty, malformed or oversized transcripts before display."""
-    command = _run("listen", str(RECORD_SECONDS), timeout=RECORD_SECONDS + 12)
+def listen(audio: bytes | None = None) -> str:
+    """Recognize a captured utterance or record one push-to-talk command."""
+    if audio is None:
+        command = _run("listen", str(RECORD_SECONDS), timeout=RECORD_SECONDS + 12)
+    else:
+        command = _run("transcribe", payload=audio, timeout=12)
     if not command or not command.isprintable() or len(command) > MAX_COMMAND_LENGTH:
-        raise VoiceError("No clear command heard. Press Enter to try again.")
+        raise VoiceError("No clear command heard. Please try again.")
     return command
 
 
@@ -71,4 +74,4 @@ def speak(text: str) -> None:
         heading, *commands = text.splitlines()
         phrases = [line.split(" / ")[0].strip() for line in commands]
         text = f"{heading} {', '.join(phrases)}."
-    _run("speak", text=text, timeout=45)
+    _run("speak", payload=text.encode(), timeout=45)

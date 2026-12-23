@@ -3,9 +3,9 @@
 import numpy as np
 from numpy.typing import NDArray
 
+from laddu.voice import SAMPLE_RATE as SAMPLE_RATE
 from laddu.voice.models import VOICE, WHISPER
 
-SAMPLE_RATE = 16_000
 THREADS = 2
 
 
