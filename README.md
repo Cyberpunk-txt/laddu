@@ -1,8 +1,8 @@
 # Laddu 0.1.0
 
-Laddu is a local personal assistant for Python 3.12. It answers a fixed set of
-commands by keyboard or voice. Both modes work offline after setup, with no
-account, API key, GPU or background service. Text mode needs no speech models.
+Laddu is a local-first personal assistant for Python 3.12. Built-in commands
+work offline by keyboard or voice. For general questions, choose local Qwen
+through Ollama or opt in to the OpenAI API. Text mode needs no speech models.
 
 ## Run
 
@@ -32,8 +32,61 @@ question marks, periods and exclamation points.
 | `help` | Complete command list with aliases |
 | `exit`, `quit` | Personalized goodbye |
 
-Ctrl+C and end of input (Ctrl+D on Linux) also close the session. Unknown or
-oversized commands return a help hint. Laddu has no shell command handler.
+Ctrl+C and end of input (Ctrl+D on Linux) also close the session. With language
+models off, unknown commands return a help hint. Laddu has no shell command handler.
+
+## Ask general questions
+
+Language models are off by default. Set `LLM_PROVIDER` in `.env` or use
+`--llm off`, `--llm ollama` or `--llm openai` for one session. The flag wins.
+Try “Why does ice float on water?” Each question stands alone. Laddu handles
+known commands first and sends only unmatched, printable input up to 256
+characters to the selected provider. This includes typos and misheard speech.
+Model answers can be wrong. They are displayed or spoken and never executed.
+
+### Local Qwen on an 8 GB machine
+
+Install [Ollama](https://ollama.com/download) if needed. Check `ollama show
+qwen2.5:1.5b` with the Ollama server running. If missing, run
+`ollama pull qwen2.5:1.5b` once (about 986 MB). If the CLI cannot find a
+server during setup, run `ollama serve` in another terminal. The
+[1.5b tag](https://ollama.com/library/qwen2.5:1.5b) and the
+[explicit Instruct Q4_K_M tag](https://ollama.com/library/qwen2.5:1.5b-instruct-q4_K_M)
+published the same model ID `65ec06548149` at verification time.
+
+```bash
+uv run --offline python -m laddu --llm ollama
+uv run --offline --extra voice python -m laddu --voice --llm ollama
+uv run --offline --extra voice python -m laddu --wake --llm ollama
+```
+
+For voice and wake commands, complete the corresponding model setup below.
+Laddu uses Ollama on `127.0.0.1:11434`. If no server is listening, it starts
+a temporary local server for the question and stops it before playback. An
+existing server stays running. Qwen uses two CPU threads, a 1,024-token
+context and up to 96 output tokens. Laddu requests immediate unloading after
+each answer. Allow extra time for loading, especially if the OS is swapping.
+
+### OpenAI API
+
+Set `OPENAI_API_KEY` in your environment or private `.env` file. Keep
+`.env.example` free of credentials. The default is
+[`gpt-6-luna`](https://developers.openai.com/api/docs/models/gpt-6-luna).
+Choose a text model available to your API project with `OPENAI_MODEL`.
+
+```bash
+uv run python -m laddu --llm openai
+uv run --extra voice python -m laddu --wake --llm openai
+```
+
+**Cloud privacy and cost.** OpenAI mode requires internet and may incur API
+charges. Laddu sends the current unmatched question or transcript and fixed
+instructions to the [Responses API](https://developers.openai.com/api/docs/guides/text).
+Audio and wake detection stay local. Laddu requests `store=false`.
+[OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+describe applicable retention. No provider switches automatically on failure.
+`uv --offline` controls package access only. Use `--llm off` or `--llm ollama`
+for offline operation.
 
 ## Push-to-talk voice mode
 
@@ -120,6 +173,9 @@ USER_NAME=Saurabh
 WAKE_WORD=Hey Laddu
 LOG_LEVEL=INFO
 DEBUG=false
+LLM_PROVIDER=off
+OPENAI_MODEL=gpt-6-luna
+OPENAI_API_KEY=
 ```
 
 Names accept 1–80 printable characters after trimming. The bundled keyword
@@ -143,6 +199,7 @@ Runtime dependencies are psutil for system readings and Pydantic with
 pydantic-settings for configuration. The voice extra uses pywhispercpp,
 Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.
+Provider tests simulate network responses without an API key or running model.
 No test uses physical audio devices. pytest and Ruff are development tools.
 
 See [architecture and measurements](docs/architecture.md), the

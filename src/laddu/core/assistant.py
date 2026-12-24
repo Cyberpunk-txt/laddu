@@ -5,8 +5,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from laddu.core.command_router import Command, CommandRouter
+from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, CommandRouter
 from laddu.core.config import Settings
+from laddu.llm import ModelError, Provider, get_provider
 from laddu.skills import datetime_skill, greetings, system_info
 
 logger = logging.getLogger(__name__)
@@ -24,9 +25,14 @@ class Assistant:
     """Bind configured names and a local clock to the supported commands."""
 
     def __init__(
-        self, settings: Settings, clock: Callable[[], datetime] = datetime.now
+        self,
+        settings: Settings,
+        clock: Callable[[], datetime] = datetime.now,
+        *,
+        provider: Provider | None = None,
     ) -> None:
         self.settings = settings
+        self.provider = provider if provider is not None else get_provider(settings)
         self.router = CommandRouter(
             [
                 Command(("hello", "hi"), lambda: greetings.hello(settings.user_name)),
@@ -64,6 +70,8 @@ class Assistant:
         """Keep the session usable after a failed skill without logging input."""
         command = self.router.resolve(text)
         if command is None:
+            if self.provider is not None:
+                return self._answer_question(text)
             return Reply("I don't recognize that command. Type 'help' for a list.")
         try:
             return Reply(command.run(), should_exit=command.exits)
@@ -73,3 +81,25 @@ class Assistant:
                 "Command %s failed (%s)", command.phrases[0], type(error).__name__
             )
             return Reply("I couldn't complete that command. Please try again.")
+
+    def _answer_question(self, text: str) -> Reply:
+        """Treat generated text as a final reply, never as another command."""
+        if len(text) > MAX_COMMAND_LENGTH or not text.isprintable() or not text.strip():
+            return Reply(
+                f"Please enter a question of 1 to {MAX_COMMAND_LENGTH} characters."
+            )
+        assert self.provider is not None
+        try:
+            answer = self.provider(text.strip())
+            # One short paragraph keeps terminal controls out and bounds TTS work.
+            answer = " ".join(answer.split())
+            if not answer or not answer.isprintable():
+                raise ModelError("The model returned no usable text.")
+            if len(answer) > 360:
+                answer = (answer[:359].rsplit(" ", 1)[0]).rstrip() + "…"
+            return Reply(answer)
+        except ModelError as error:
+            return Reply(str(error))
+        except Exception as error:
+            logger.error("Model request failed (%s)", type(error).__name__)
+            return Reply("I couldn't answer that question. Please try again.")

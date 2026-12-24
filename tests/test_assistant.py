@@ -29,6 +29,8 @@ def test_defaults_and_welcome() -> None:
         "wake_word": "Hey Laddu",
         "log_level": "INFO",
         "debug": False,
+        "llm_provider": "off",
+        "openai_model": "gpt-6-luna",
     }
     assert Assistant(settings).welcome() == "Hello, Saurabh! How can I help you today?"
 

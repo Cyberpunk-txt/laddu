@@ -13,7 +13,7 @@
    A 256-character limit applies before normalization. Each command groups its
    aliases with its handler. The router checks for duplicate phrases at startup
    and generates help from those same definitions.
-5. A matched handler returns text. An unknown phrase invokes no handler. If a
+5. A matched handler returns text. Unmatched input can go to a selected LLM. If a
    handler fails, Laddu logs only its registered phrase and the exception type,
    returns a short error and keeps the session running.
 
@@ -38,6 +38,33 @@ a `Command` with its phrases and callable in `Assistant`. Bind any dependencies
 there so skills remain independent of terminal input. Keep host-specific logic in
 `platforms/`. Test the response, aliases and relevant failure cases. Help updates
 automatically. Never treat an input phrase as executable code.
+
+## Language models
+
+The same `Assistant.respond` method accepts typed and transcribed questions.
+Command matching always runs first. A failed skill stays local. When the router
+finds no match, the assistant checks input length and printability before
+invoking the selected provider. With no provider it returns the usual help hint.
+
+| Module | Responsibility |
+| --- | --- |
+| `llm/__init__.py` | Select a callable provider and define shared instructions and safe errors. Tests can inject a callable directly. |
+| `llm/http.py` | POST JSON with the Python standard library, bound responses to 64 KiB, close connections and discard error bodies. |
+| `llm/ollama.py` | Connect to the loopback chat API, starting a temporary server only on connection refusal. Limit CPU and context, then request unloading. |
+| `llm/openai.py` | Send one authenticated HTTPS Responses request with storage disabled and collect text from message items. |
+
+The Ollama adapter uses the local Qwen2.5 1.5B Instruct Q4_K_M model. A
+temporary server has cloud functionality disabled, accepts one request at a
+time and loads at most one model. A ready server is reused. Only a process
+started by Laddu is terminated by Laddu. Startup retries apply to connections
+only. There is no question replay or automatic cloud fallback.
+
+OpenAI credentials use a Pydantic secret excluded from settings dumps. The
+provider sends no previous turns, user profile, audio or tools. A provider
+response becomes a plain-text reply, limited to 360 characters for speech.
+It cannot enter command routing again. The voice worker finishes transcription
+before inference starts, and playback follows inference. No conversation
+database, model-driven actions or persistent AI service is added.
 
 ## Voice mode
 
@@ -89,8 +116,8 @@ process can leave NumPy and Whisper in the short-lived voice workers.
 ## Resource use
 
 The idle CLI runs in one thread. Only the CPU command waits for a sampling
-interval among the text skills. There are no scheduled jobs or runtime network
-calls.
+interval among the text skills. Language models make requests only when enabled
+and given a valid unmatched question.
 
 The original text CLI measurements used Python 3.12.15, uv 0.13.0 and an already synced
 environment. uv ran in offline mode. A separate driver timed the process and
@@ -134,9 +161,24 @@ The keyword decoder uses 24 active paths, a boost of 2.0 and a threshold of
 with varying pronunciation and rejected five unrelated samples. These clips
 helped select the settings and do not measure real-world accuracy.
 
+### Language model measurements
+
+On this Linux machine, a text session with Ollama selected used 35.9 MB RSS
+at its first prompt and measured 0.0% CPU over three idle seconds. The time
+command took under 1 ms and started no children. A local question took 13.8 s
+including model startup. Summed child RSS peaked near 1.13 GB.
+
+In a separate virtual ALSA test the complete wake, transcription, Qwen and
+playback cycle took about 27 seconds from launch until the listener resumed.
+Summed RSS of Laddu and its children peaked near 1.10 GB. The host was under
+memory pressure. These samples include shared pages and do not predict live
+audio latency. No temporary model process remained. Cloud latency and live API
+access were not measured.
+
 ## Limits
 
-- The assistant recognizes registered phrases only. It keeps no history.
+- Built-in commands require registered phrases. Model answers can be inaccurate.
+  Each question is independent and the assistant keeps no history.
 - The OS may expose less RAM than the hardware label. Disk usage covers the
   root filesystem on Linux or the current drive root on Windows.
 - Battery information depends on hardware and OS support.

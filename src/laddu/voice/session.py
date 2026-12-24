@@ -31,6 +31,7 @@ def check_setup() -> None:
 def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
     """Keep private text off the command line and silence native diagnostics."""
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    env.pop("OPENAI_API_KEY", None)
     try:
         result = subprocess.run(
             [sys.executable, "-m", "laddu.voice.worker", action, *args],

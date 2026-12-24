@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     wake_word: str = "Hey Laddu"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     debug: bool = False
+    llm_provider: Literal["off", "ollama", "openai"] = "off"
+    openai_model: str = Field(default="gpt-6-luna", pattern=r"^[a-zA-Z0-9._:-]{1,128}$")
+    openai_api_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
 
     @field_validator("assistant_name", "user_name", "wake_word")
     @classmethod

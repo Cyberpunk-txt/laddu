@@ -39,6 +39,14 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
     """Block on input between commands and sign off once on interruption."""
     name = assistant.settings.assistant_name
     print(f"{name}: {assistant.welcome()}", flush=True)
+    if assistant.settings.llm_provider == "openai":
+        print(
+            "OpenAI enabled. Unmatched questions, including voice transcripts, "
+            "will be sent to OpenAI.",
+            flush=True,
+        )
+    elif assistant.settings.llm_provider == "ollama":
+        print("Ollama enabled. Questions are answered locally by Qwen.", flush=True)
     listener = None
     voice = voice or wake
     try:
@@ -81,7 +89,12 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
-    parser = argparse.ArgumentParser(prog="laddu", description="Offline assistant")
+    parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
+    parser.add_argument(
+        "--llm",
+        choices=("off", "ollama", "openai"),
+        help="provider for unmatched questions (overrides LLM_PROVIDER)",
+    )
     parser.add_argument(
         "--voice",
         action="store_true",
@@ -94,7 +107,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        settings = Settings()
+        settings = Settings(llm_provider=args.llm) if args.llm else Settings()
     except ValidationError as error:
         fields = ", ".join(str(e["loc"][0]).upper() for e in error.errors())
         print(f"Invalid configuration. Check {fields}.", file=sys.stderr)
