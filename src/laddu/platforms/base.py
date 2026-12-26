@@ -28,3 +28,7 @@ def battery_status() -> tuple[float, bool | None] | None:
     if battery is None:
         return None
     return battery.percent, battery.power_plugged
+
+
+class DesktopError(Exception):
+    """A diagnostic safe to display and read aloud."""

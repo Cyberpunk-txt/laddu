@@ -13,7 +13,8 @@
    A 256-character limit applies before normalization. Each command groups its
    aliases with its handler. The router checks for duplicate phrases at startup
    and generates help from those same definitions.
-5. A matched handler returns text. Unmatched input can go to a selected LLM. If a
+5. The desktop skill checks remaining input for local actions. Only unmatched
+   input can go to a selected LLM. A matched handler returns text. If a
    handler fails, Laddu logs only its registered phrase and the exception type,
    returns a short error and keeps the session running.
 
@@ -29,7 +30,9 @@ startup side effects.
 | `skills/greetings.py` | Format a greeting, introduction or farewell from configured names. |
 | `skills/datetime_skill.py` | Format fresh local clock readings, including noon and midnight. Tests pass a controlled clock to the assistant. |
 | `skills/system_info.py` | Read psutil counters when requested and format usage, OS and battery replies. |
+| `skills/desktop.py` | Recognize desktop phrases, check session permission and manage lock confirmation. |
 | `platforms/base.py` | Map OS names, choose the filesystem root and handle absent or unsupported battery sensors. |
+| `platforms/linux_desktop.py` | Select Linux utilities, validate levels, check lock state and run fixed actions. |
 
 ## Adding a command
 
@@ -38,6 +41,28 @@ a `Command` with its phrases and callable in `Assistant`. Bind any dependencies
 there so skills remain independent of terminal input. Keep host-specific logic in
 `platforms/`. Test the response, aliases and relevant failure cases. Help updates
 automatically. Never treat an input phrase as executable code.
+
+## Linux desktop actions
+
+The CLI enables controls with `--desktop` for the current process. Keyboard and
+voice input use the same `DesktopSkill`. It matches complete, printable phrases
+and converts numeric arguments to integers. It reserves common action prefixes
+such as `open` and `run` so malformed requests get a local diagnostic. This is
+a limited vocabulary. Unrecognized input still follows the LLM setting.
+
+The platform module searches fixed system directories, uses argument lists
+without a shell and removes the OpenAI key from child environments. Short
+controls have a three-second timeout. GUI launches get a 100 ms check for
+immediate failure, then run independently. A launch reply cannot verify that
+a window appeared. Directory targets come from a fixed list relative to home.
+The browser launcher only starts the app.
+
+Before launching apps or changing playback, volume or brightness, Laddu checks
+Omarchy's lock state or logind's session lock hint. Missing or ambiguous results
+block those actions. This relies on the desktop reporting its state accurately.
+Read-only queries and normal question answering remain available. Lock requests
+use a single-use 30-second monotonic deadline. A successful request ends the
+session, including wake listening. No desktop poller or background worker runs.
 
 ## Language models
 
@@ -116,7 +141,7 @@ process can leave NumPy and Whisper in the short-lived voice workers.
 ## Resource use
 
 The idle CLI runs in one thread. Only the CPU command waits for a sampling
-interval among the text skills. Language models make requests only when enabled
+interval for system information. Language models make requests only when enabled
 and given a valid unmatched question.
 
 The original text CLI measurements used Python 3.12.15, uv 0.13.0 and an already synced
@@ -174,6 +199,20 @@ Summed RSS of Laddu and its children peaked near 1.10 GB. The host was under
 memory pressure. These samples include shared pages and do not predict live
 audio latency. No temporary model process remained. Cloud latency and live API
 access were not measured.
+
+### Desktop measurements
+
+With the voice extra installed, five offline launches through uv using
+`--desktop --llm off` in text mode reached the prompt in 267 ms median and
+372 ms maximum. The Python process used 36.0 MB RSS, one thread, no idle
+children and 0.0% CPU over five idle seconds. uv used another 28.9 MB RSS.
+Across 25 live backlight queries, time to the next prompt was 3.7 ms median
+and 5.5 ms maximum. These numbers exclude speech processing and launched apps.
+
+Virtual push-to-talk audio exercised a real brightness query and spoken reply.
+Synthetic wake audio exercised brightness, volume, calculator and both lock
+turns with simulated desktop tools. The tests in `tests/test_desktop.py`
+replace process calls to avoid changing desktop state.
 
 ## Limits
 

@@ -8,7 +8,9 @@ from datetime import datetime
 from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, CommandRouter
 from laddu.core.config import Settings
 from laddu.llm import ModelError, Provider, get_provider
+from laddu.platforms.base import DesktopError
 from laddu.skills import datetime_skill, greetings, system_info
+from laddu.skills.desktop import DesktopSkill
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +32,11 @@ class Assistant:
         clock: Callable[[], datetime] = datetime.now,
         *,
         provider: Provider | None = None,
+        desktop_enabled: bool = False,
     ) -> None:
         self.settings = settings
         self.provider = provider if provider is not None else get_provider(settings)
+        self.desktop = DesktopSkill(desktop_enabled)
         self.router = CommandRouter(
             [
                 Command(("hello", "hi"), lambda: greetings.hello(settings.user_name)),
@@ -56,6 +60,7 @@ class Assistant:
                     ("battery info", "battery", "battery status"),
                     system_info.battery_info,
                 ),
+                Command(("desktop help", "desktop commands"), self.desktop.help_text),
                 Command(("exit", "quit"), self.farewell, exits=True),
             ]
         )
@@ -69,12 +74,18 @@ class Assistant:
     def respond(self, text: str) -> Reply:
         """Keep the session usable after a failed skill without logging input."""
         command = self.router.resolve(text)
+        if command is not None:
+            self.desktop.cancel_pending()
+        else:
+            command = self.desktop.resolve(text)
         if command is None:
             if self.provider is not None:
                 return self._answer_question(text)
             return Reply("I don't recognize that command. Type 'help' for a list.")
         try:
             return Reply(command.run(), should_exit=command.exits)
+        except DesktopError as error:
+            return Reply(str(error))
         except Exception as error:
             # The exception message may include paths or other personal data.
             logger.error(

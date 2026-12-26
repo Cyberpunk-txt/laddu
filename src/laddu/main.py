@@ -39,6 +39,8 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
     """Block on input between commands and sign off once on interruption."""
     name = assistant.settings.assistant_name
     print(f"{name}: {assistant.welcome()}", flush=True)
+    if assistant.desktop.enabled:
+        print("Desktop controls enabled. Try 'desktop help'.", flush=True)
     if assistant.settings.llm_provider == "openai":
         print(
             "OpenAI enabled. Unmatched questions, including voice transcripts, "
@@ -65,9 +67,11 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
             try:
                 command = _read_command(voice, listener)
             except session.VoiceError as error:
+                assistant.desktop.cancel_pending()
                 print(error, file=sys.stderr)
                 continue
             except WakeError as error:
+                assistant.desktop.cancel_pending()
                 print(f"{error} Using text mode.", file=sys.stderr)
                 listener = None
                 voice = playback = False
@@ -90,6 +94,11 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
     parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
+    parser.add_argument(
+        "--desktop",
+        action="store_true",
+        help="enable local Linux desktop commands for this session",
+    )
     parser.add_argument(
         "--llm",
         choices=("off", "ollama", "openai"),
@@ -118,6 +127,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     configure_logging(settings.log_level, settings.debug)
     logger.debug("Starting CLI")
-    run_cli(Assistant(settings), voice=args.voice, wake=args.wake)
+    run_cli(
+        Assistant(settings, desktop_enabled=args.desktop),
+        voice=args.voice,
+        wake=args.wake,
+    )
     logger.debug("Session ended")
     return 0

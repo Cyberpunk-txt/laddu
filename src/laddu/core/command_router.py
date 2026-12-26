@@ -15,7 +15,7 @@ class Command:
     exits: bool = False
 
 
-def _normalize(text: str) -> str:
+def normalize(text: str) -> str:
     words = text.casefold().replace("’", "'").split()
     return " ".join(words).rstrip("?!.").rstrip()
 
@@ -28,7 +28,7 @@ class CommandRouter:
         self._lookup: dict[str, Command] = {}
         for command in self._commands:
             for phrase in command.phrases:
-                key = _normalize(phrase)
+                key = normalize(phrase)
                 if not key or key in self._lookup:
                     raise ValueError(f"Invalid or duplicate command phrase: {phrase!r}")
                 self._lookup[key] = command
@@ -37,7 +37,7 @@ class CommandRouter:
         """Ignore case and extra whitespace, rejecting oversized input."""
         if len(text) > MAX_COMMAND_LENGTH:
             return None
-        return self._lookup.get(_normalize(text))
+        return self._lookup.get(normalize(text))
 
     def help_text(self) -> str:
         """List every accepted phrase, grouping aliases together."""

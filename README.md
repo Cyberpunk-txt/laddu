@@ -18,7 +18,7 @@ use `uv run --offline python -m laddu` to prevent uv from accessing the network.
 On Linux, `.venv/bin/python -m laddu` also runs the installed app directly and
 saves the memory used by the uv launcher.
 
-Type `help` to see all phrases. Commands ignore case, extra spaces and trailing
+Type `help` to see the main commands. Commands ignore case, extra spaces and trailing
 question marks, periods and exclamation points.
 
 | Try | Result |
@@ -29,11 +29,52 @@ question marks, periods and exclamation points.
 | `ram usage`, `disk usage` | Used and total space in decimal GB |
 | `system info` | OS name and memory visible to the OS |
 | `battery info` | Charge and power source when available |
-| `help` | Complete command list with aliases |
+| `help`, `desktop help` | Main command list or desktop examples |
 | `exit`, `quit` | Personalized goodbye |
 
 Ctrl+C and end of input (Ctrl+D on Linux) also close the session. With language
 models off, unknown commands return a help hint. Laddu has no shell command handler.
+
+## Linux desktop controls
+
+Add `--desktop` for one session. Controls are off by default. The following
+commands keep questions offline too. For voice, complete the corresponding
+model setup below first.
+
+```bash
+uv run --offline python -m laddu --desktop --llm off
+uv run --offline --extra voice python -m laddu --desktop --voice --llm off
+uv run --offline --extra voice python -m laddu --desktop --wake --llm off
+```
+
+Try `desktop help` or say “Hey Laddu”, pause, then ask “What is the brightness?”
+
+| Say or type | Result |
+| --- | --- |
+| `open calculator`, `open terminal`, `open browser` | Start a supported application with no user arguments |
+| `open files`, `open file manager`, `open downloads`, `open documents`, `open pictures` | Open your home folder or an existing named folder there |
+| `volume`, `brightness` | Read the current level |
+| `volume up`, `decrease volume`, `brightness down`, `increase brightness` | Adjust by five percentage points within bounds |
+| `set volume to 30%`, `set brightness to 50 percent` | Set volume from 0–100 or brightness from 5–100 using whole numbers |
+| `mute`, `unmute` | Change speaker mute status, which also affects spoken replies |
+| `play music`, `pause music`, `next track`, `previous track` | Control an existing media player |
+| `lock screen` | Ask for confirmation before requesting a screen lock and ending Laddu |
+
+To lock, give `confirm lock` as your **next command within 30 seconds**.
+In wake mode say “Hey Laddu” again first. Say `cancel` to dismiss the request.
+Any other command also clears it. Check that your desktop actually locks.
+
+Laddu uses installed Linux utilities on demand. Volume needs WirePlumber
+(`wpctl`), and display brightness needs `brightnessctl` and a writable backlight.
+Folders use `xdg-open`. Omarchy uses its own shell for lock state, screen locking
+and media. Other desktops need a working `loginctl` session and `playerctl` for media.
+Launchers depend on installed apps. Missing tools produce a local error.
+
+Desktop commands work with either LLM. Recognized requests stay local. A
+misheard or unmatched phrase can still reach the selected provider. Laddu
+accepts no arbitrary paths, URLs, program arguments, shutdown or deletion
+commands. The wake word cannot identify the speaker. Use voice controls only
+in a trusted room and stop listening when you leave.
 
 ## Ask general questions
 
@@ -200,6 +241,7 @@ pydantic-settings for configuration. The voice extra uses pywhispercpp,
 Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.
 Provider tests simulate network responses without an API key or running model.
+Desktop tests simulate system tools, including application launches and locking.
 No test uses physical audio devices. pytest and Ruff are development tools.
 
 See [architecture and measurements](docs/architecture.md), the
