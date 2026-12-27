@@ -1,7 +1,7 @@
 [project]
 name = "laddu"
 version = "0.1.0"
-description = "Lightweight offline command-line assistant"
+description = "Lightweight local-first desktop and command-line assistant"
 readme = "README.md"
 requires-python = "==3.12.*"
 dependencies = [
@@ -20,6 +20,9 @@ voice = [
     "sherpa-onnx==1.13.8",
     "sherpa-onnx-core==1.13.8",
     "sounddevice>=0.5,<1",
+]
+gui = [
+    "pyside6-essentials>=6.8,<7",
 ]
 
 [dependency-groups]

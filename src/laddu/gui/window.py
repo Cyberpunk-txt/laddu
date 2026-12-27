@@ -1,0 +1,219 @@
+"""Coordinate the shared assistant, local audio and Qt event loop."""
+
+import os
+import sys
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent, QShortcut
+from PySide6.QtWidgets import QApplication
+
+from laddu.core.assistant import Assistant
+from laddu.core.command_router import MAX_COMMAND_LENGTH
+from laddu.gui.art import icon, switch
+from laddu.gui.tasks import Audio, CommandTask
+from laddu.gui.view import View
+from laddu.voice import session
+from laddu.voice.models import wake_models_ready
+
+
+class Window(View):
+    """Serialize turns so voice and keyboard never compete for a confirmation."""
+
+    def __init__(
+        self, assistant: Assistant, *, voice: bool = False, wake: bool = False
+    ) -> None:
+        super().__init__(assistant.settings, assistant.desktop.enabled)
+        self.assistant = assistant
+        self.task: CommandTask | None = None
+        self.ending = False
+        self.audio = Audio(self)
+        self.audio.status.connect(self._show_status)
+        self.audio.heard.connect(self._submit)
+        self.audio.played.connect(self._ready)
+        self.audio.failed.connect(self._voice_error)
+        self.entry.returnPressed.connect(self._typed)
+        self.entry.textChanged.connect(self._update_send)
+        self.send.clicked.connect(self._typed)
+        self.help.clicked.connect(lambda: self._submit("help"))
+        self.clear.clicked.connect(self._clear)
+        for item in self.shortcuts:
+            item.clicked.connect(lambda _, b=item: self._submit(b.text().strip()))
+        self.mic.clicked.connect(self._microphone)
+        self.wake.clicked.connect(self._toggle_wake)
+        self.sound.clicked.connect(self._toggle_sound)
+        QShortcut(Qt.Key_Escape, self, activated=self._stop)
+        self.sound.setChecked(voice or wake)
+        self.wake.setChecked(wake)
+        if (voice or wake) and not self._voice_ready():
+            return
+        self._ready()
+
+    def _show_status(self, text: str) -> None:
+        self.status.setText(text)
+        self._refresh()
+
+    def _update_send(self) -> None:
+        self.send.setEnabled(
+            self.task is None
+            and not self.ending
+            and self.audio.action in ("", "wake")
+            and bool(self.entry.text().strip())
+        )
+
+    def _refresh(self) -> None:
+        busy = self.task is not None or self.ending
+        audio = self.audio.action
+        available = not busy and audio in ("", "wake")
+        self.entry.setEnabled(not busy)
+        self._update_send()
+        for item in [self.help, self.clear, *self.shortcuts]:
+            item.setEnabled(available)
+        self.mic.setEnabled(not busy or audio == "speak")
+        self.mic.setChecked(bool(audio))
+        title = "Stop audio (Esc)" if audio else "Record a command"
+        self.mic.setToolTip(title)
+        self.mic.setAccessibleName(title)
+        self.mic.setIcon(icon("stop", "white") if audio else icon("mic", "#c74a19"))
+        self.wake.setEnabled(not busy and audio in ("", "wake", "transcribe"))
+        self.wake.setIcon(switch(self.wake.isChecked()))
+        self.sound.setEnabled(not busy)
+        self.sound.setIcon(icon("sound" if self.sound.isChecked() else "silent"))
+
+    def _voice_ready(self) -> bool:
+        try:
+            session.check_setup()
+        except session.VoiceError:
+            self._voice_error(
+                "Voice needs the gui and voice extras plus local speech models. "
+                "See the voice setup in README.md."
+            )
+            return False
+        if self.wake.isChecked():
+            phrase = " ".join(self.assistant.settings.wake_word.casefold().split())
+            if phrase != "hey laddu" or not wake_models_ready():
+                self._voice_error(
+                    "Wake mode needs WAKE_WORD=Hey Laddu and the local wake models."
+                )
+                return False
+        return True
+
+    def _voice_error(self, message: str) -> None:
+        self.audio.stop()
+        self.assistant.desktop.cancel_pending()
+        self.sound.setChecked(False)
+        self.wake.setChecked(False)
+        self._ready()
+        self.status.setText(message)
+
+    def _ready(self) -> None:
+        if self.ending:
+            self.close()
+            return
+        self.status.clear()
+        if self.wake.isChecked():
+            self.audio.start("wake")
+        self._refresh()
+        self.entry.setFocus()
+
+    def _stop(self) -> None:
+        if not self.audio.action:
+            return
+        self.audio.stop()
+        self.assistant.desktop.cancel_pending()
+        self.wake.setChecked(False)
+        self._ready()
+
+    def _toggle_sound(self, enabled: bool) -> None:
+        if enabled:
+            self._voice_ready()
+        elif self.audio.action == "speak":
+            self.audio.stop()
+            self._ready()
+        self._refresh()
+
+    def _toggle_wake(self, enabled: bool) -> None:
+        if not enabled:
+            self._stop()
+        elif self._voice_ready():
+            self._ready()
+
+    def _microphone(self) -> None:
+        if self.audio.action:
+            self._stop()
+        elif self._voice_ready():
+            self.audio.start("listen")
+            self._refresh()
+
+    def _typed(self) -> None:
+        if self.send.isEnabled():
+            text = self.entry.text()
+            self.entry.clear()
+            self._submit(text)
+
+    def _submit(self, text: str) -> None:
+        if self.ending or self.task or self.audio.action not in ("", "wake"):
+            return
+        if self.audio.action == "wake":
+            self.audio.stop()
+        if len(text) > MAX_COMMAND_LENGTH or not text.isprintable():
+            self.assistant.desktop.cancel_pending()
+            self._ready()
+            self.status.setText(f"Use up to {MAX_COMMAND_LENGTH} printable characters.")
+            return
+        self.append("You", text, user=True)
+        self.status.setText("Working…")
+        self.task = CommandTask(self.assistant, text)
+        self.task.finished.connect(self._answered)
+        self._refresh()
+        self.task.start()
+
+    def _answered(self) -> None:
+        assert self.task is not None
+        reply = self.task.reply
+        self.task.deleteLater()
+        self.task = None
+        if self.ending:
+            self.close()
+            return
+        self.append(self.assistant.settings.assistant_name, reply.text)
+        self.ending = reply.should_exit
+        if self.sound.isChecked():
+            self.audio.start("speak", session.spoken_text(reply.text).encode())
+            self._refresh()
+        else:
+            self._ready()
+
+    def _clear(self) -> None:
+        self.assistant.desktop.cancel_pending()
+        self.chat.clear()
+        self.pages.setCurrentIndex(0)
+        self.clear.hide()
+        self.entry.setFocus()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """Stop audio immediately and let any in-flight command unwind safely."""
+        self.ending = True
+        self.audio.stop()
+        if self.task is not None:
+            self.status.setText("Finishing the current command before closing…")
+            event.ignore()
+        else:
+            event.accept()
+
+
+def run_gui(assistant: Assistant, *, voice: bool = False, wake: bool = False) -> int:
+    """Start Qt only on request and keep the CLI usable on headless Linux."""
+    if (
+        sys.platform == "linux"
+        and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+        and os.getenv("QT_QPA_PLATFORM") not in ("offscreen", "minimal")
+    ):
+        print("GUI unavailable. Start Laddu in a graphical session.", file=sys.stderr)
+        return 2
+    app = QApplication([sys.argv[0]])
+    # A steady caret avoids periodic repaints while waiting for input.
+    app.setCursorFlashTime(0)
+    app.setApplicationName(assistant.settings.assistant_name)
+    window = Window(assistant, voice=voice, wake=wake)
+    window.show()
+    return app.exec()

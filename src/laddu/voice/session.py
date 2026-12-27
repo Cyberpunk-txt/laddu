@@ -28,10 +28,14 @@ def check_setup() -> None:
         )
 
 
+def worker_environment() -> dict[str, str]:
+    """Limit native threads and remove provider credentials for both front ends."""
+    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    return {k: v for k, v in env.items() if k.upper() != "OPENAI_API_KEY"}
+
+
 def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
     """Keep private text off the command line and silence native diagnostics."""
-    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
-    env.pop("OPENAI_API_KEY", None)
     try:
         result = subprocess.run(
             [sys.executable, "-m", "laddu.voice.worker", action, *args],
@@ -40,7 +44,7 @@ def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
             stderr=subprocess.DEVNULL,
             timeout=timeout,
             check=True,
-            env=env,
+            env=worker_environment(),
         )
     except subprocess.TimeoutExpired:
         raise VoiceError(
@@ -64,15 +68,24 @@ def listen(audio: bytes | None = None) -> str:
         command = _run("listen", str(RECORD_SECONDS), timeout=RECORD_SECONDS + 12)
     else:
         command = _run("transcribe", payload=audio, timeout=12)
+    return validate_transcript(command)
+
+
+def validate_transcript(command: str) -> str:
+    """Reject unclear, oversized or non-printable transcripts before routing."""
     if not command or not command.isprintable() or len(command) > MAX_COMMAND_LENGTH:
         raise VoiceError("No clear command heard. Please try again.")
     return command
 
 
-def speak(text: str) -> None:
+def spoken_text(text: str) -> str:
     """Read the reply aloud, omitting redundant aliases in the help listing."""
     if "\n" in text:
         heading, *commands = text.splitlines()
         phrases = [line.split(" / ")[0].strip() for line in commands]
         text = f"{heading} {', '.join(phrases)}."
-    _run("speak", payload=text.encode(), timeout=45)
+    return text
+
+
+def speak(text: str) -> None:
+    _run("speak", payload=spoken_text(text).encode(), timeout=45)

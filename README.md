@@ -35,6 +35,39 @@ question marks, periods and exclamation points.
 Ctrl+C and end of input (Ctrl+D on Linux) also close the session. With language
 models off, unknown commands return a help hint. Laddu has no shell command handler.
 
+## Desktop window
+
+For keyboard input alone, run `uv run --extra gui python -m laddu --gui`.
+The GUI uses PySide6 Essentials. The CLI remains the default and never loads Qt.
+
+For **voice and Linux desktop controls**, run the following from the project root.
+The model setup command is only needed if you have not already installed the
+speech and wake models. It requires internet access for missing downloads.
+
+```bash
+uv sync --extra gui --extra voice
+uv run --extra gui --extra voice python -m laddu.voice.models --wake
+.venv/bin/python -m laddu --gui --desktop --llm off
+```
+
+- Type a command and press **Enter**, click a shortcut, or open **Commands**.
+- Click the **microphone** to record one four-second command. Select **Read
+  aloud** to hear replies. The `--voice` flag starts with spoken replies enabled.
+- Turn on **Hey Laddu** to listen between commands. Wait for the listening
+  indicator before saying the wake word. Pause for the command prompt, then
+  speak. The `--wake` flag starts with both listening and playback enabled.
+- Press **Esc** or the stop button to stop audio and disarm wake listening.
+  Closing the window stops audio. An active desktop or model request finishes
+  before the window closes.
+- **Clear chat** clears the visible conversation and any pending screen lock.
+  The window keeps up to 20 recent exchanges in RAM. Nothing is saved to disk.
+
+The header shows the active provider. Use `--llm off` to keep all commands
+local. The same `--llm ollama`, `--llm openai` and `--desktop` options work in
+both interfaces. Desktop controls require explicit opt-in, including for voice.
+For lower memory use, start directly from `.venv` as above and enable wake
+listening only when you need it.
+
 ## Linux desktop controls
 
 Add `--desktop` for one session. Controls are off by default. The following
@@ -190,7 +223,7 @@ uv run --offline --extra voice python -m laddu --wake
 3. Laddu prints and speaks the answer, then waits for the next wake phrase.
    Say “Hey Laddu”, pause, then say “exit” to quit. Ctrl+C also stops listening.
 
-Only `--wake` keeps the microphone open while waiting. It runs in the foreground
+Only wake mode keeps the microphone open while waiting. It runs in the foreground
 and processes speech locally. Laddu discards pre-trigger audio, closes the
 microphone before transcription and playback, and listens again after playback.
 If no command follows, it returns to waiting. A device or setup failure falls
@@ -230,7 +263,7 @@ Invalid settings produce a message naming the affected fields and exit status 2.
 
 ```bash
 uv run pytest
-uv run --extra voice pytest
+uv run --extra gui --extra voice pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
@@ -242,6 +275,7 @@ Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.
 Provider tests simulate network responses without an API key or running model.
 Desktop tests simulate system tools, including application launches and locking.
+GUI tests use Qt's offscreen platform and skip when the GUI extra is absent.
 No test uses physical audio devices. pytest and Ruff are development tools.
 
 See [architecture and measurements](docs/architecture.md), the

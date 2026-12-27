@@ -2,15 +2,14 @@
 
 import sys
 
-import numpy as np
-
 from laddu.voice import SAMPLE_RATE
-from laddu.voice.engines import synthesize, transcribe
 
 
 def listen(seconds: int) -> str:
     """Close the microphone before loading the recognizer."""
     import sounddevice as sd
+
+    from laddu.voice.engines import transcribe
 
     frames = sd.rec(
         seconds * SAMPLE_RATE,
@@ -26,6 +25,8 @@ def speak(text: str) -> None:
     """Wait for playback to finish before allowing another recording."""
     import sounddevice as sd
 
+    from laddu.voice.engines import synthesize
+
     sd.check_output_settings(channels=1, samplerate=SAMPLE_RATE, dtype="float32")
     samples, rate = synthesize(text)
     sd.play(samples, samplerate=rate, blocking=True)
@@ -33,9 +34,21 @@ def speak(text: str) -> None:
 
 if __name__ == "__main__":
     action = sys.argv[1]
-    if action == "listen":
+    if action == "wake":
+        # Keep PCM separate from status notifications and native diagnostics.
+        from laddu.voice.wake import WakeListener
+
+        audio = WakeListener("Hey Laddu").capture(
+            lambda state: print(state, file=sys.stderr, flush=True)
+        )
+        sys.stdout.buffer.write(audio)
+    elif action == "listen":
         sys.stdout.buffer.write(listen(int(sys.argv[2])).encode())
     elif action == "transcribe":
+        import numpy as np
+
+        from laddu.voice.engines import transcribe
+
         samples = np.frombuffer(sys.stdin.buffer.read(), dtype=np.float32)
         # VAD trims silence. Pad short commands for Whisper's audio window.
         padded = np.pad(samples, (SAMPLE_RATE // 4, SAMPLE_RATE))

@@ -3,8 +3,6 @@
 import platform
 from pathlib import Path
 
-import psutil
-
 
 def os_name() -> str:
     name = platform.system()
@@ -18,6 +16,8 @@ def system_volume() -> str:
 
 def battery_status() -> tuple[float, bool | None] | None:
     """Some psutil builds lack a battery sensor entirely."""
+    import psutil
+
     read_battery = getattr(psutil, "sensors_battery", None)
     if read_battery is None:
         return None

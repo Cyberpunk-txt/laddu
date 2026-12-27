@@ -4,8 +4,9 @@
 
 1. `src/laddu/__main__.py` calls `main.py`. The installed `laddu` command uses
    the same entry point. Startup validates settings and configures logging.
-2. `main.run_cli` prints the greeting and waits for keyboard or wake input. It prints replies,
-   handles Ctrl+C and EOF, and ends the session when a reply requests exit.
+2. By default `main.run_cli` handles terminal input, replies, Ctrl+C and EOF.
+   With `--gui`, `main` imports Qt and opens a window instead. Both front ends
+   honor the same startup options and exit flag.
 3. `core/assistant.py` binds settings and a callable clock to the skills.
    `Assistant.respond` returns a `Reply` containing text and an exit flag. The
    assistant can be tested without a terminal.
@@ -33,6 +34,35 @@ startup side effects.
 | `skills/desktop.py` | Recognize desktop phrases, check session permission and manage lock confirmation. |
 | `platforms/base.py` | Map OS names, choose the filesystem root and handle absent or unsupported battery sensors. |
 | `platforms/linux_desktop.py` | Select Linux utilities, validate levels, check lock state and run fixed actions. |
+| `gui/window.py` | Coordinate keyboard, microphone, wake, playback, errors and closing. |
+| `gui/view.py` | Build the Qt Widgets layout and display a bounded plain-text transcript. |
+| `gui/art.py`, `gui/laddu.svg` | Supply local icons and the home screen illustration. |
+| `gui/tasks.py` | Dispatch one command on a temporary thread or one audio stage through Qt process pipes. |
+
+## Desktop window
+
+Only the optional `gui` extra needs PySide6 Essentials and its matching Shiboken
+binding. The window uses Qt Widgets and a steady text caret to avoid periodic
+repaints. The transcript and audio transport are created on first use. System
+skills import psutil on demand.
+
+All widget access stays on the Qt event thread. A command temporarily disables
+submission and calls the shared `Assistant.respond` on a `QThread`. Once it
+finishes, the window inserts both names and messages as literal text. The
+transcript is capped at 80 blocks, two per message. Clearing the chat also
+cancels a pending screen lock. Only the current question goes to a provider.
+
+The GUI runs the existing `voice.worker` module through `QProcess`. Wake mode
+reports listening state separately from its raw audio output. The wake process
+exits before the transcription worker starts. Text and audio travel over pipes.
+The next wake process starts after the reply and any playback. A typed command
+can interrupt wake listening. Esc stops audio and disarms the listener.
+Timeouts bound individual stages except the deliberate wait for a wake word.
+Audio failures leave keyboard input available.
+
+Close stops the audio worker and waits for any in-flight command to finish.
+The window does not start a second command, resume listening or speak an answer
+while closing. No tray service, conversation database or startup job is added.
 
 ## Adding a command
 
@@ -44,7 +74,7 @@ automatically. Never treat an input phrase as executable code.
 
 ## Linux desktop actions
 
-The CLI enables controls with `--desktop` for the current process. Keyboard and
+Both interfaces enable controls with `--desktop` for the current process. Keyboard and
 voice input use the same `DesktopSkill`. It matches complete, printable phrases
 and converts numeric arguments to integers. It reserves common action prefixes
 such as `open` and `run` so malformed requests get a local diagnostic. This is
@@ -213,6 +243,24 @@ Virtual push-to-talk audio exercised a real brightness query and spoken reply.
 Synthetic wake audio exercised brightness, volume, calculator and both lock
 turns with simulated desktop tools. The tests in `tests/test_desktop.py`
 replace process calls to avoid changing desktop state.
+
+### GUI measurements
+
+On this Linux Wayland desktop with PySide6 Essentials 6.12.1, the keyboard-only
+window launched directly from the virtual environment reported ready after
+407 ms, including a 100 ms delay after showing it. During five idle seconds it
+used 0.6% CPU and had no child processes. RSS was 100.5 MB, just over the
+100 MB target. Private memory was 73.7 MB. Window size, display scaling, native
+libraries and the compositor can affect these readings.
+
+Five offscreen runs with desktop controls enabled took 294 ms median to first
+paint. The Python process used about 94 MB RSS, rising to about 95 MB after
+commands. Across 25 live brightness queries, submission to reply insertion
+took 8.7 ms median and 11.9 ms maximum. These samples exclude uv and speech.
+Virtual ALSA tests exercised both microphone modes with a synthesized
+brightness question, the real local models and captured playback. Wake and
+speech workers add memory while active. Physical devices and room acoustics
+were not measured.
 
 ## Limits
 

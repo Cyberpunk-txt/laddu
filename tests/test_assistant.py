@@ -172,3 +172,15 @@ def test_sensor_error_is_recoverable_and_private(
     assert "PermissionError" in caplog.text
     assert "private" not in caplog.text + reply.text
     assert assistant.respond("hello").text == "Hello, private name!"
+
+
+def test_missing_gui_keeps_cli_available(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "laddu.gui.window", None)
+    assert main(["--gui"]) == 2
+    assert "--extra gui" in capsys.readouterr().err
+    monkeypatch.setattr("builtins.input", lambda _: "exit")
+    assert main([]) == 0

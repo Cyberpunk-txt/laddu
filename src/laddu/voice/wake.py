@@ -125,7 +125,7 @@ class WakeListener:
                 return bytes(audio)
         return None
 
-    def capture(self) -> bytes:
+    def capture(self, status: Callable[[str], None] | None = None) -> bytes:
         """Block on device reads and close the stream before transcription."""
         try:
             import sounddevice as sd
@@ -145,16 +145,27 @@ class WakeListener:
                         raise WakeError("Microphone input overflowed.")
                     return memoryview(data).cast("f")
 
-                return self._listen(read)
+                return self._listen(read, status)
         except (sd.PortAudioError, OSError, RuntimeError, ValueError):
             raise WakeError("Check the default microphone and PortAudio.") from None
 
-    def _listen(self, read: Callable[[], memoryview]) -> bytes:
+    def _listen(
+        self,
+        read: Callable[[], memoryview],
+        status: Callable[[str], None] | None = None,
+    ) -> bytes:
         while True:
-            print('Listening for "Hey Laddu"... (Ctrl+C to stop)', flush=True)
+            if status:
+                status("waiting")
+            else:
+                print('Listening for "Hey Laddu"... (Ctrl+C to stop)', flush=True)
             self._wait(read)
-            print("Listening for your command...", flush=True)
+            if status:
+                status("recording")
+            else:
+                print("Listening for your command...", flush=True)
             audio = self._command(read)
             if audio:
                 return audio
-            print("No complete command heard.")
+            if not status:
+                print("No complete command heard.")

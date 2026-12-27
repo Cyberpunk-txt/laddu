@@ -11,7 +11,7 @@ from laddu.voice import models
 
 def test_record_and_play(monkeypatch: pytest.MonkeyPatch) -> None:
     np = pytest.importorskip("numpy")
-    from laddu.voice import worker
+    from laddu.voice import engines, worker
 
     device = Mock()
     monkeypatch.setitem(sys.modules, "sounddevice", device)
@@ -21,7 +21,7 @@ def test_record_and_play(monkeypatch: pytest.MonkeyPatch) -> None:
         64000, samplerate=16000, channels=1, dtype="float32", blocking=True
     )
     samples = np.ones(500, dtype=np.float32)
-    monkeypatch.setattr(worker, "synthesize", lambda text: (samples, 16000))
+    monkeypatch.setattr(engines, "synthesize", lambda text: (samples, 16000))
     worker.speak("hello")
     device.play.assert_called_once_with(samples, samplerate=16000, blocking=True)
 

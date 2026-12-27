@@ -1,4 +1,4 @@
-"""Interactive command-line entry point."""
+"""Select a front end and share configuration and command handling."""
 
 import argparse
 import logging
@@ -95,6 +95,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
     parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
     parser.add_argument(
+        "--gui", action="store_true", help="open the optional PySide6 desktop window"
+    )
+    parser.add_argument(
         "--desktop",
         action="store_true",
         help="enable local Linux desktop commands for this session",
@@ -107,7 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--voice",
         action="store_true",
-        help="press Enter to record one command and hear replies aloud",
+        help="enable spoken replies and push-to-talk (Enter in the CLI)",
     )
     parser.add_argument(
         "--wake",
@@ -126,11 +129,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     configure_logging(settings.log_level, settings.debug)
+    assistant = Assistant(settings, desktop_enabled=args.desktop)
+    if args.gui:
+        try:
+            from laddu.gui.window import run_gui
+        except ImportError:
+            print(
+                "GUI unavailable. Run 'uv sync --extra gui' and check Qt libraries.",
+                file=sys.stderr,
+            )
+            return 2
+        return run_gui(assistant, voice=args.voice, wake=args.wake)
+
     logger.debug("Starting CLI")
-    run_cli(
-        Assistant(settings, desktop_enabled=args.desktop),
-        voice=args.voice,
-        wake=args.wake,
-    )
+    run_cli(assistant, voice=args.voice, wake=args.wake)
     logger.debug("Session ended")
     return 0
