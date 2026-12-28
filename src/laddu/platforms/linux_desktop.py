@@ -68,7 +68,7 @@ def _omarchy() -> bool:
     return bool(os.environ.get("OMARCHY_PATH"))
 
 
-def _require_unlocked() -> None:
+def require_unlocked() -> None:
     """Check only on mutations. Unknown lock state also blocks the request."""
     if _omarchy():
         unlocked = _run("omarchy-shell", "lock", "isLocked") == "false"
@@ -83,7 +83,7 @@ def _require_unlocked() -> None:
 
 def open_target(target: str) -> str:
     """Start a fixed app or open a known directory without waiting for GUI exit."""
-    _require_unlocked()
+    require_unlocked()
     if target in _FOLDERS:
         folder = Path.home() / _FOLDERS[target]
         if not folder.is_dir():
@@ -146,7 +146,7 @@ def set_level(control: str, value: int) -> str:
     minimum = _MINIMUM[control]
     if not minimum <= value <= 100:
         raise DesktopError(f"Choose a {control} between {minimum} and 100 percent.")
-    _require_unlocked()
+    require_unlocked()
     if control == "volume":
         _run("wpctl", "set-volume", "-l", "1.0", _SINK, f"{value}%")
     else:
@@ -155,7 +155,7 @@ def set_level(control: str, value: int) -> str:
 
 
 def mute(enabled: bool) -> str:
-    _require_unlocked()
+    require_unlocked()
     _run("wpctl", "set-mute", _SINK, "1" if enabled else "0")
     return "Sound muted." if enabled else "Sound unmuted."
 
@@ -168,7 +168,7 @@ def media(action: str) -> str:
         "previous": "Previous track.",
     }
     reply = replies[action]
-    _require_unlocked()
+    require_unlocked()
     if _omarchy():
         if _run("omarchy-shell", "media", action) != "ok":
             raise DesktopError("No available media player handled that command.")
@@ -185,3 +185,15 @@ def lock_screen() -> str:
     else:
         _run("loginctl", "lock-session", "self")
     return "Screen lock requested. Ending this session."
+
+
+def chromium_executable() -> str | None:
+    """Prefer an installed system binary. Otherwise use Playwright's own Chromium."""
+    for path in (
+        "/usr/lib/chromium/chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+    ):
+        if os.access(path, os.X_OK):
+            return path
+    return None

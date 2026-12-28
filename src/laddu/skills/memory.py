@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from time import monotonic
 
-from laddu.core.command_router import MAX_COMMAND_LENGTH, Reply, normalize
+from laddu.core.command_router import MAX_COMMAND_LENGTH, SENSITIVE, Reply, normalize
 from laddu.core.memory import MAX_KEY, MAX_VALUE, MemoryStore, MemoryUnavailable
 
 HELP = (
@@ -24,13 +24,6 @@ _RESERVED = re.compile(
     r"(?:show|list|clear|delete|erase|view) (?:all )?(?:my )?memor(?:y|ies)|"
     r"(?:set )?(?:my )?reply style|confirm (?:update|clear|forget)|"
     r"(?:using|use) (?:my|memory))\b"
-)
-_SECRET = re.compile(
-    r"\b(?:passwords?|passphrases?|passcodes?|pin|secrets?|tokens?|"
-    r"(?:api|private|access|secret)[ _-]?keys?|credit card|debit card|"
-    r"card number|cvv|one.time code|otp|recovery phrase|seed phrase)\b|"
-    r"\bsk-[\w-]{8,}|(?:\d[ -]?){13,}",
-    re.I,
 )
 _LIST = {
     "show memories",
@@ -124,7 +117,7 @@ class MemorySkill:
             return Reply("Memory is off for this session.")
         if phrase in ("memory help", "memory commands", "memory"):
             return Reply(HELP)
-        if _SECRET.search(phrase):
+        if SENSITIVE.search(phrase):
             return Reply("Keep passwords and sensitive details out of memory.")
         try:
             if phrase.startswith("confirm "):

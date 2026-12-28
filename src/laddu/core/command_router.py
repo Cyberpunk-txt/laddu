@@ -1,9 +1,17 @@
 """Match complete phrases against a fixed set of local handlers."""
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 MAX_COMMAND_LENGTH = 256
+SENSITIVE = re.compile(
+    r"\b(?:passwords?|passphrases?|passcodes?|pin|secrets?|tokens?|"
+    r"(?:api|private|access|secret)[ _-]?keys?|credit card|debit card|"
+    r"card number|cvv|one.time code|otp|recovery phrase|seed phrase)\b|"
+    r"\bsk-[\w-]{8,}|(?:\d[ -]?){13,}",
+    re.I,
+)
 
 
 @dataclass(frozen=True)

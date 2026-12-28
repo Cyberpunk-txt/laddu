@@ -22,10 +22,13 @@ class Window(View):
     def __init__(
         self, assistant: Assistant, *, voice: bool = False, wake: bool = False
     ) -> None:
-        super().__init__(assistant.settings, assistant.desktop.enabled)
+        super().__init__(
+            assistant.settings, assistant.desktop.enabled, assistant.browser.enabled
+        )
         self.assistant = assistant
         self.set_name(assistant.memory.name)
         self.memory_button.setVisible(assistant.memory.store is not None)
+        self.browser_button.clicked.connect(self._browser_menu)
         self.memory_button.clicked.connect(self._memory_menu)
         self.confirm.clicked.connect(lambda: self._submit(self.confirm.text()))
         self.cancel.clicked.connect(lambda: self._submit("cancel"))
@@ -72,7 +75,10 @@ class Window(View):
         self.entry.setEnabled(not busy)
         self._update_send()
         if not busy:
-            confirmation = self.assistant.memory.confirmation
+            confirmation = (
+                self.assistant.memory.confirmation
+                or self.assistant.browser.confirmation
+            )
             self.confirm.setText(confirmation.capitalize() if confirmation else "")
             self.confirm.setVisible(bool(confirmation))
             self.cancel.setVisible(bool(confirmation))
@@ -80,6 +86,7 @@ class Window(View):
             self.help,
             self.clear,
             self.memory_button,
+            self.browser_button,
             self.confirm,
             self.cancel,
             *self.shortcuts,
@@ -203,6 +210,38 @@ class Window(View):
         else:
             self._ready()
 
+    def _browser_menu(self) -> None:
+        """Submit fixed actions or draft an explicit search for review."""
+        from PySide6.QtWidgets import QMenu
+
+        from laddu.browser import SEARCHES, SITES
+
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_DeleteOnClose)
+        for site in SITES:
+            menu.addAction(f"Open {site}", lambda s=site: self._submit(f"Open {s}"))
+        menu.addSeparator()
+        for site in SEARCHES:
+            menu.addAction(
+                f"Search {site}…", lambda s=site: self._draft(f"Search {s} for ")
+            )
+        menu.addSeparator()
+        for title in (
+            "Go back",
+            "Go forward",
+            "Refresh page",
+            "New tab",
+            "Previous tab",
+            "Next tab",
+            "Close tab",
+            "Close browser",
+            "Browser help",
+        ):
+            menu.addAction(title, lambda command=title: self._submit(command))
+        menu.popup(
+            self.browser_button.mapToGlobal(self.browser_button.rect().bottomLeft())
+        )
+
     def _memory_menu(self) -> None:
         """Use the same commands and confirmation rules as spoken input."""
         from PySide6.QtCore import QPoint
@@ -247,6 +286,7 @@ class Window(View):
             self.status.setText("Finishing the current command before closing…")
             event.ignore()
         else:
+            self.assistant.close()
             event.accept()
 
 

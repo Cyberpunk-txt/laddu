@@ -39,6 +39,12 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
     """Block on input between commands and sign off once on interruption."""
     name = assistant.settings.assistant_name
     print(f"{name}: {assistant.welcome()}", flush=True)
+    if assistant.browser.enabled:
+        print(
+            "Browser controls enabled. Searches go to the named site. "
+            "Try 'browser help'.",
+            flush=True,
+        )
     if assistant.desktop.enabled:
         print("Desktop controls enabled. Try 'desktop help'.", flush=True)
     if assistant.settings.llm_provider == "openai":
@@ -89,6 +95,8 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
                 return
     except (KeyboardInterrupt, EOFError):
         print(f"\n{name}: {assistant.farewell()}")
+    finally:
+        assistant.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -101,6 +109,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--no-memory",
         action="store_true",
         help="skip saved memories and follow-up context for this session",
+    )
+    parser.add_argument(
+        "--browser",
+        action="store_true",
+        help="enable isolated Chromium controls and named web searches",
     )
     parser.add_argument(
         "--desktop",
@@ -135,7 +148,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     configure_logging(settings.log_level, settings.debug)
     assistant = Assistant(
-        settings, desktop_enabled=args.desktop, memory_enabled=not args.no_memory
+        settings,
+        desktop_enabled=args.desktop,
+        browser_enabled=args.browser,
+        memory_enabled=not args.no_memory,
     )
     if args.gui:
         try:

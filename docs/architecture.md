@@ -14,8 +14,9 @@
    A 256-character limit applies before normalization. Each command groups its
    aliases with its handler. The router checks for duplicate phrases at startup
    and generates help from those same definitions.
-5. The memory skill handles personal details before desktop commands and
-   provider fallback. It can also select one saved detail for Ollama.
+5. After built-ins, the assistant checks memory, browser and desktop commands
+   in that order before provider fallback. The memory skill can also select
+   one saved detail for Ollama.
    A matched handler returns text. If a
    handler fails, Laddu logs only its registered phrase and the exception type,
    returns a short error and keeps the session running.
@@ -35,6 +36,10 @@ startup side effects.
 | `skills/datetime_skill.py` | Format fresh local clock readings, including noon and midnight. Tests pass a controlled clock to the assistant. |
 | `skills/system_info.py` | Read psutil counters when requested and format usage, OS and battery replies. |
 | `skills/desktop.py` | Recognize desktop phrases, check session permission and manage lock confirmation. |
+| `skills/browser.py` | Parse explicit browser commands, check session permission and confirm closing. |
+| `browser/__init__.py` | Define supported sites, encoded search destinations and the tab limit. |
+| `browser/session.py` | Start one optional worker on demand, bound waits for replies and release the worker on exit. |
+| `browser/worker.py` | Own Playwright, the temporary Chromium session, request filtering and tab selection. |
 | `platforms/base.py` | Map OS names, choose the filesystem root and handle absent or unsupported battery sensors. |
 | `platforms/linux_desktop.py` | Select Linux utilities, validate levels, check lock state and run fixed actions. |
 | `gui/window.py` | Coordinate keyboard, microphone, wake, playback, errors and closing. |
@@ -89,7 +94,7 @@ A replacement, removal or reset holds a snapshot and a 30-second deadline.
 The next input consumes the pending action. A matching confirmation takes an
 immediate write transaction and checks that the snapshot still matches.
 Another session's edits therefore invalidate stale confirmations. Recognition
-errors and clearing chat invalidate both memory and screen lock requests.
+errors and clearing chat invalidate memory, screen lock and browser close requests.
 The `Reply.speech` property lets a list remain on screen without reading every
 saved value aloud.
 
@@ -114,7 +119,7 @@ without a shell and removes the OpenAI key from child environments. Short
 controls have a three-second timeout. GUI launches get a 100 ms check for
 immediate failure, then run independently. A launch reply cannot verify that
 a window appeared. Directory targets come from a fixed list relative to home.
-The browser launcher only starts the app.
+Without `--browser`, the desktop browser launcher only starts the app.
 
 Before launching apps or changing playback, volume or brightness, Laddu checks
 Omarchy's lock state or logind's session lock hint. Missing or ambiguous results
@@ -122,6 +127,38 @@ block those actions. This relies on the desktop reporting its state accurately.
 Read-only queries and normal question answering remain available. Lock requests
 use a single-use 30-second monotonic deadline. A successful request ends the
 session, including wake listening. No desktop poller or background worker runs.
+
+## Browser automation
+
+The CLI, GUI menu and voice transcripts use the same browser skill. Only
+`--browser` enables it. The skill checks Linux lock state immediately before
+each action. A close request also requires a matching next turn within 30
+seconds. Search terms are encoded as one query parameter on a fixed HTTPS
+endpoint. Browser requests never include saved facts or model output.
+
+The first site, search or new tab starts a Python subprocess. It owns one
+async Playwright event loop across commands, even when consecutive commands
+come from different Qt threads. A restricted environment excludes provider
+keys. JSON requests and replies use private pipes. The parent waits up to 22
+seconds for a reply, then stops the worker without replaying the command.
+The worker listens for browser closure while idle. Closing the last tab,
+disconnecting Chromium or exiting Laddu ends the session.
+
+The worker launches sandboxed Chromium with a temporary home and a
+nonpersistent context. It blocks service workers, declines downloads and
+grants no extra permissions. It tracks up to three tabs in creation order.
+Laddu selects tabs explicitly, independently of native window focus. Extra
+pages and popups are closed. Only short status messages return to the
+assistant. Page text and browser history never become commands or prompts.
+
+The request handler limits document requests to GET on approved HTTPS hosts
+and permits selected asset domains for subresources.
+[Playwright routing](https://playwright.dev/python/docs/api/class-page#page-route)
+only intercepts the first URL in a redirect chain. Laddu checks the final
+URL after a navigation command and closes an unexpected destination. A
+redirect can already have contacted another host by then. This filtering
+doesn't provide network isolation. Sites can run their own scripts and
+can store data during the session. Avoid signing in or entering secrets.
 
 ## Language models
 
@@ -309,6 +346,27 @@ Virtual ALSA input and playback exercised saving a synthetic preference in
 wake mode and recalling it in a new GUI process with push-to-talk. A third
 CLI session read the same test database. Provider request bodies were tested
 with simulated connections and no real personal data.
+
+### Browser measurements
+
+With `--browser --desktop --llm off`, five direct CLI runs reached the first
+prompt in 245 ms median and 342 ms maximum. The CLI used 35.3 MB RSS and the
+offscreen GUI used 92.9 MB RSS. Both measured 0.0% CPU over five and three
+idle seconds respectively, with no child processes. Across 25 CLI requests,
+`browser help` took under 1 ms. These measurements exclude wake listening.
+
+In a separate desktop run the first blank tab took 1.16 seconds, above the
+simple command target. A second took 75 ms and switching took 52 ms. Combined
+private memory for the worker, driver and Chromium processes was about 341 MB
+with one blank tab and 348 MB with two. Confirming browser closure took 331 ms
+and left no children. Live pages, media, network latency and system load can
+increase memory or time substantially.
+
+Virtual ALSA and synthetic speech exercised a Google search by push-to-talk
+and opening Google by wake word in the GUI with browser actions simulated.
+One misrecognized Wikipedia command opened nothing. The separate opt-in
+Chromium integration test serves offline fixtures, so it does not measure
+live site compatibility.
 
 ## Limits
 

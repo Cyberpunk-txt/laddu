@@ -30,7 +30,7 @@ question marks, periods and exclamation points.
 | `system info` | OS name and memory visible to the OS |
 | `battery info` | Charge and power source when available |
 | `memory help` | Save, recall or forget a detail |
-| `help`, `desktop help` | Main command list or desktop examples |
+| `help`, `desktop help`, `browser help` | Main command list, desktop examples or browser controls |
 | `exit`, `quit` | Personalized goodbye |
 
 Ctrl+C and end of input (Ctrl+D on Linux) also close the session. With language
@@ -64,9 +64,9 @@ uv run --extra gui --extra voice python -m laddu.voice.models --wake
   conversation, follow-up context and pending confirmations. Saved details
   remain available. The window keeps up to 20 recent exchanges in RAM.
 
-The header shows the active provider. Use `--llm off` to keep all commands
-local. The same `--llm ollama`, `--llm openai` and `--desktop` options work in
-both interfaces. Desktop controls require explicit opt-in, including for voice.
+The header shows the active provider. Use `--llm off` to disable model requests.
+The same `--llm ollama`, `--llm openai`, `--browser` and `--desktop` options work in
+both interfaces. Desktop and browser controls each require explicit opt-in.
 For lower memory use, start directly from `.venv` as above and enable wake
 listening only when you need it.
 
@@ -160,6 +160,53 @@ accepts no arbitrary paths, URLs, program arguments, shutdown or deletion
 commands. The wake word cannot identify the speaker. Use voice controls only
 in a trusted room and stop listening when you leave.
 
+## Browser controls on Linux
+
+Use `--browser` for a temporary Chromium session. It works independently of
+`--desktop` and uses the same unlocked desktop check. With both flags,
+`open browser` opens a new Laddu tab. With only `--desktop`, it still launches
+your ordinary browser.
+
+For the CLI alone, use `uv run --extra browser python -m laddu --browser --llm off`.
+For the window with voice and desktop controls, complete the wake model setup
+below, then run
+
+```bash
+uv sync --all-extras
+.venv/bin/python -m laddu --gui --browser --desktop --wake --llm off
+```
+
+Laddu uses installed Chromium when available. If it is missing, run
+`.venv/bin/python -m playwright install --no-shell chromium` once with internet
+access. A working display and Chromium sandbox are required.
+
+Click the **globe** in the window, type a command or say “Hey Laddu”, pause
+and give a command. The menu drafts searches for you to finish and submit.
+Spoken searches run as soon as the command is recognized.
+
+| Say or type | Result |
+| --- | --- |
+| `open Google`, `open YouTube`, `open Wikipedia`, `open GitHub` | Open an approved site in the selected tab |
+| `search Google for blue flowers`, `search YouTube for bird calls` | Send a search of up to 160 characters to that site |
+| `go back`, `go forward`, `refresh page` | Navigate the selected tab |
+| `new tab`, `next tab`, `previous tab` | Create a blank tab or switch between up to three Laddu tabs |
+| `close tab`, `close browser` | Request closing the selected tab or the whole Laddu browser |
+
+Use Laddu's tab commands to select a tab. Clicking another tab in Chromium
+doesn't change Laddu's selection. Give `confirm close` as the next command
+within 30 seconds, or click **Confirm close**. In wake mode, say “Hey Laddu”
+again first. Any other command cancels. Exiting Laddu closes all managed tabs.
+Closing the last tab releases Chromium. **Clear chat** leaves open tabs intact.
+
+**Privacy.** Browser use is online even with `--llm off`. Sites can receive
+your IP address and search terms. Avoid sensitive queries. Laddu rejects some
+common credential patterns, but speech recognition and filtering can make
+mistakes. The temporary session has no access to your regular browser tabs
+or saved logins through Playwright. Laddu accepts no arbitrary URL, script,
+login, form submission or purchase commands. Page content stays out of model
+prompts. Some redirects, external links, media and sign-in flows may fail
+under the [navigation restrictions](docs/architecture.md#browser-automation).
+
 ## Ask general questions
 
 Language models are off by default. Set `LLM_PROVIDER` in `.env` or use
@@ -211,8 +258,8 @@ and any explicitly requested follow-up context to the
 Audio and wake detection stay local. Laddu requests `store=false`.
 [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 describe applicable retention. No provider switches automatically on failure.
-`uv --offline` controls package access only. Use `--llm off` or `--llm ollama`
-for offline operation.
+`uv --offline` controls package access only. For offline operation use
+`--llm off` or a locally installed Ollama model and omit `--browser`.
 
 ## Push-to-talk voice mode
 
@@ -315,7 +362,8 @@ Invalid settings produce a message naming the affected fields and exit status 2.
 
 ```bash
 uv run pytest
-uv run --extra gui --extra voice pytest
+uv run --all-extras pytest
+LADDU_TEST_CHROMIUM=1 uv run --extra browser pytest tests/test_browser_chromium.py
 uv run ruff check .
 uv run ruff format --check .
 ```
@@ -329,6 +377,8 @@ tests include a real in-memory speech round trip when both models are present.
 Provider tests simulate network responses without an API key or running model.
 Desktop tests simulate system tools, including application launches and locking.
 GUI tests use Qt's offscreen platform and skip when the GUI extra is absent.
+Browser tests simulate the worker by default. The opt-in test above requires
+Playwright and Chromium. It uses offline fixture pages in a headless browser.
 No test uses physical audio devices. pytest and Ruff are development tools.
 
 See [architecture and measurements](docs/architecture.md), the

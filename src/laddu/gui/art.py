@@ -7,6 +7,8 @@ from PySide6.QtGui import QIcon, QPixmap
 MASCOT = Path(__file__).with_name("laddu.svg")
 ORANGE = "#ed5c25"
 _PATHS = {
+    "globe": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18"
+    "M12 3C6 8 6 16 12 21C18 16 18 8 12 3",
     "bookmark": "M6 3h12v18l-6-4-6 4z",
     "wave": "M2 10v4m5-8v12m5-16v20m5-15v10m5-8v6",
     "mic": "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6",

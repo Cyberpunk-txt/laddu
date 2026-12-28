@@ -24,6 +24,9 @@ voice = [
 gui = [
     "pyside6-essentials>=6.8,<7",
 ]
+browser = [
+    "playwright>=1.51,<2",
+]
 
 [dependency-groups]
 dev = ["pytest>=9,<10", "ruff>=0.17,<0.18"]

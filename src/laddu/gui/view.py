@@ -86,7 +86,9 @@ def button(title: str, symbol: str, color: str = "#544f4a") -> QPushButton:
 class View(QWidget):
     """Keep the home screen and the bounded session transcript in one window."""
 
-    def __init__(self, settings: Settings, desktop: bool) -> None:
+    def __init__(
+        self, settings: Settings, desktop: bool, browser: bool = False
+    ) -> None:
         super().__init__()
         self.setObjectName("window")
         self.setWindowTitle(settings.assistant_name)
@@ -97,7 +99,7 @@ class View(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._header(settings))
+        layout.addWidget(self._header(settings, browser))
         center = QHBoxLayout()
         layout.addLayout(center, 1)
         panel = QWidget()
@@ -148,7 +150,7 @@ class View(QWidget):
         body.addLayout(footer)
         self.entry.setFocus()
 
-    def _header(self, settings: Settings) -> QWidget:
+    def _header(self, settings: Settings, browser: bool) -> QWidget:
         header = QFrame(objectName="header")
         row = QHBoxLayout(header)
         row.setContentsMargins(24, 15, 24, 15)
@@ -163,7 +165,11 @@ class View(QWidget):
             brand.fontMetrics().elidedText(settings.assistant_name, Qt.ElideRight, 110)
         )
         row.addWidget(brand)
-        provider = {"off": "Local only", "ollama": "Ollama", "openai": "OpenAI"}
+        provider = {
+            "off": "AI off" if browser else "Local only",
+            "ollama": "Ollama",
+            "openai": "OpenAI",
+        }
         dot = QLabel()
         dot.setFixedSize(8, 8)
         color = "#30986d" if settings.llm_provider != "openai" else ORANGE
@@ -172,6 +178,13 @@ class View(QWidget):
         row.addWidget(dot)
         row.addWidget(label(provider[settings.llm_provider], "provider"))
         row.addStretch()
+        self.browser_button = button("", "globe")
+        self.browser_button.setAccessibleName("Browser controls")
+        self.browser_button.setToolTip(
+            "Browser controls · Searches go to the named site"
+        )
+        self.browser_button.setVisible(browser)
+        row.addWidget(self.browser_button)
         self.sound = button("Read aloud", "silent")
         self.sound.setCheckable(True)
         self.sound.setToolTip("Speak replies using the local voice model")

@@ -11,6 +11,7 @@ from laddu.core.memory import MemoryStore
 from laddu.llm import ModelError, Provider, get_provider, personalize
 from laddu.platforms.base import DesktopError
 from laddu.skills import datetime_skill, greetings, system_info
+from laddu.skills.browser import BrowserSkill
 from laddu.skills.desktop import DesktopSkill
 from laddu.skills.memory import LocalQuestion, MemorySkill
 
@@ -27,11 +28,13 @@ class Assistant:
         *,
         provider: Provider | None = None,
         desktop_enabled: bool = False,
+        browser_enabled: bool = False,
         memory_enabled: bool = True,
     ) -> None:
         self.settings = settings
         self.provider = provider if provider is not None else get_provider(settings)
         self.desktop = DesktopSkill(desktop_enabled)
+        self.browser = BrowserSkill(browser_enabled)
         self.memory = MemorySkill(
             MemoryStore() if memory_enabled else None, settings.user_name
         )
@@ -60,6 +63,7 @@ class Assistant:
                     system_info.battery_info,
                 ),
                 Command(("desktop help", "desktop commands"), self.desktop.help_text),
+                Command(("browser help", "browser commands"), self.browser.help_text),
                 Command(("memory help",), self.memory.help_text),
                 Command(("clear context",), self._forget_exchange),
                 Command(("exit", "quit"), self.farewell, exits=True),
@@ -72,7 +76,12 @@ class Assistant:
     def farewell(self) -> str:
         return greetings.goodbye(self.memory.name)
 
+    def close(self) -> None:
+        """Release any browser owned by this assistant session."""
+        self.browser.session.close()
+
     def cancel_pending(self) -> None:
+        self.browser.cancel_pending()
         self.desktop.cancel_pending()
         self.memory.cancel_pending()
 
@@ -94,6 +103,7 @@ class Assistant:
 
         memory = self.memory.handle(text)
         if memory is not None:
+            self.browser.cancel_pending()
             self.desktop.cancel_pending()
             self._previous = None
             if isinstance(memory, LocalQuestion):
@@ -103,6 +113,10 @@ class Assistant:
                     memory.question, (memory.key, memory.value)
                 )
             return memory
+        command = self.browser.resolve(text)
+        if command is not None:
+            self.desktop.cancel_pending()
+            return self._run(command)
         command = self.desktop.resolve(text)
         if command is not None:
             return self._run(command)

@@ -325,3 +325,43 @@ def test_gui_memory_speech_and_context(audio: Mock) -> None:
     enter(widget, "follow up why?")
     assert "no previous" in widget.chat.toPlainText()
     provider.assert_called_once_with("an ordinary question")
+
+
+def test_browser_menu_confirmation_and_voice(
+    monkeypatch: pytest.MonkeyPatch, audio: Mock
+) -> None:
+    from PySide6.QtWidgets import QMenu
+
+    from laddu.browser import Request
+
+    monkeypatch.setattr(linux_desktop, "require_unlocked", Mock())
+    widget = show(browser_enabled=True)
+    client = Mock(running=True)
+    client.perform.return_value = "Done."
+    widget.assistant.browser.session = client
+    assert widget.browser_button.isVisible()
+    widget.browser_button.click()
+    menu = widget.findChild(QMenu)
+    next(a for a in menu.actions() if a.text() == "Search Google…").trigger()
+    menu.hide()
+    assert widget.entry.text() == "Search Google for "
+    client.perform.assert_not_called()
+    enter(widget, "Search Google for test")
+    client.perform.assert_called_once_with(Request("search", "Google", "test"))
+    widget.mic.click()
+    audio.readAllStandardOutput.return_value = b"Open YouTube."
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    wait_for(lambda: widget.task is None)
+    client.perform.assert_called_with(Request("visit", "YouTube"))
+    enter(widget, "close tab")
+    assert widget.confirm.isVisible() and widget.confirm.text() == "Confirm close"
+    widget.clear.click()
+    assert not widget.confirm.isVisible()
+    enter(widget, "confirm close")
+    assert "No active" in widget.chat.toPlainText()
+    enter(widget, "close browser")
+    widget.confirm.click()
+    wait_for(lambda: widget.task is None)
+    client.perform.assert_called_with(Request("quit"))
+    widget.close()
+    client.close.assert_called_once()
