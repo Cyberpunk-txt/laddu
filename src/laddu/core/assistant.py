@@ -1,26 +1,20 @@
 """Compose the local skills independently of terminal input and output."""
 
 import logging
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 
-from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, CommandRouter
+from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, CommandRouter, Reply
 from laddu.core.config import Settings
-from laddu.llm import ModelError, Provider, get_provider
+from laddu.core.memory import MemoryStore
+from laddu.llm import ModelError, Provider, get_provider, personalize
 from laddu.platforms.base import DesktopError
 from laddu.skills import datetime_skill, greetings, system_info
 from laddu.skills.desktop import DesktopSkill
+from laddu.skills.memory import LocalQuestion, MemorySkill
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class Reply:
-    """Signal when to end the session without matching the farewell text."""
-
-    text: str
-    should_exit: bool = False
 
 
 class Assistant:
@@ -33,13 +27,18 @@ class Assistant:
         *,
         provider: Provider | None = None,
         desktop_enabled: bool = False,
+        memory_enabled: bool = True,
     ) -> None:
         self.settings = settings
         self.provider = provider if provider is not None else get_provider(settings)
         self.desktop = DesktopSkill(desktop_enabled)
+        self.memory = MemorySkill(
+            MemoryStore() if memory_enabled else None, settings.user_name
+        )
+        self._previous: tuple[str, str] | None = None
         self.router = CommandRouter(
             [
-                Command(("hello", "hi"), lambda: greetings.hello(settings.user_name)),
+                Command(("hello", "hi"), lambda: greetings.hello(self.memory.name)),
                 Command(
                     ("what is your name", "what's your name"),
                     lambda: greetings.introduce(settings.assistant_name),
@@ -61,27 +60,57 @@ class Assistant:
                     system_info.battery_info,
                 ),
                 Command(("desktop help", "desktop commands"), self.desktop.help_text),
+                Command(("memory help",), self.memory.help_text),
+                Command(("clear context",), self._forget_exchange),
                 Command(("exit", "quit"), self.farewell, exits=True),
             ]
         )
 
     def welcome(self) -> str:
-        return f"{greetings.hello(self.settings.user_name)} How can I help you today?"
+        return f"{greetings.hello(self.memory.name)} How can I help you today?"
 
     def farewell(self) -> str:
-        return greetings.goodbye(self.settings.user_name)
+        return greetings.goodbye(self.memory.name)
+
+    def cancel_pending(self) -> None:
+        self.desktop.cancel_pending()
+        self.memory.cancel_pending()
+
+    def clear_context(self) -> None:
+        """Drop temporary conversation state independently of saved preferences."""
+        self.cancel_pending()
+        self._previous = None
+
+    def _forget_exchange(self) -> str:
+        self.clear_context()
+        return "Follow-up context cleared."
 
     def respond(self, text: str) -> Reply:
         """Keep the session usable after a failed skill without logging input."""
         command = self.router.resolve(text)
         if command is not None:
+            self.cancel_pending()
+            return self._run(command)
+
+        memory = self.memory.handle(text)
+        if memory is not None:
             self.desktop.cancel_pending()
-        else:
-            command = self.desktop.resolve(text)
-        if command is None:
-            if self.provider is not None:
-                return self._answer_question(text)
-            return Reply("I don't recognize that command. Type 'help' for a list.")
+            self._previous = None
+            if isinstance(memory, LocalQuestion):
+                if self.settings.llm_provider != "ollama" or self.provider is None:
+                    return Reply("Using saved details requires local Ollama.")
+                return self._answer_question(
+                    memory.question, (memory.key, memory.value)
+                )
+            return memory
+        command = self.desktop.resolve(text)
+        if command is not None:
+            return self._run(command)
+        if self.provider is not None:
+            return self._answer_question(text)
+        return Reply("I don't recognize that command. Type 'help' for a list.")
+
+    def _run(self, command: Command) -> Reply:
         try:
             return Reply(command.run(), should_exit=command.exits)
         except DesktopError as error:
@@ -93,7 +122,9 @@ class Assistant:
             )
             return Reply("I couldn't complete that command. Please try again.")
 
-    def _answer_question(self, text: str) -> Reply:
+    def _answer_question(
+        self, text: str, detail: tuple[str, str] | None = None
+    ) -> Reply:
         """Treat generated text as a final reply, never as another command."""
         if len(text) > MAX_COMMAND_LENGTH or not text.isprintable() or not text.strip():
             return Reply(
@@ -101,13 +132,24 @@ class Assistant:
             )
         assert self.provider is not None
         try:
-            answer = self.provider(text.strip())
+            question = text.strip()
+            previous = None
+            if match := re.fullmatch(r"follow[ -]up[,:]? (.+)", question, re.I):
+                if not self._previous:
+                    return Reply("There is no previous answer to follow up on.")
+                question, previous = match[1], self._previous
+            prompt = personalize(
+                question, self.memory.style, detail=detail, previous=previous
+            )
+            answer = self.provider(prompt)
             # One short paragraph keeps terminal controls out and bounds TTS work.
             answer = " ".join(answer.split())
             if not answer or not answer.isprintable():
                 raise ModelError("The model returned no usable text.")
             if len(answer) > 360:
                 answer = (answer[:359].rsplit(" ", 1)[0]).rstrip() + "…"
+            if self.memory.store is not None:
+                self._previous = (question, answer)
             return Reply(answer)
         except ModelError as error:
             return Reply(str(error))

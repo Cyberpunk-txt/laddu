@@ -14,8 +14,9 @@
    A 256-character limit applies before normalization. Each command groups its
    aliases with its handler. The router checks for duplicate phrases at startup
    and generates help from those same definitions.
-5. The desktop skill checks remaining input for local actions. Only unmatched
-   input can go to a selected LLM. A matched handler returns text. If a
+5. The memory skill handles personal details before desktop commands and
+   provider fallback. It can also select one saved detail for Ollama.
+   A matched handler returns text. If a
    handler fails, Laddu logs only its registered phrase and the exception type,
    returns a short error and keeps the session running.
 
@@ -27,6 +28,8 @@ startup side effects.
 | Module | Responsibility |
 | --- | --- |
 | `core/config.py` | Load immutable settings using Pydantic. Environment variables override the local UTF-8 .env file, which overrides defaults. |
+| `core/memory.py` | Resolve the per-user SQLite path, enforce file permissions and apply parameterized changes inside short transactions. |
+| `skills/memory.py` | Parse local memory commands, bound input, maintain name and reply style, and check confirmation before changing existing data. |
 | `utils/logger.py` | Set the stderr log level and format. No log files are created. |
 | `skills/greetings.py` | Format a greeting, introduction or farewell from configured names. |
 | `skills/datetime_skill.py` | Format fresh local clock readings, including noon and midnight. Tests pass a controlled clock to the assistant. |
@@ -49,8 +52,9 @@ skills import psutil on demand.
 All widget access stays on the Qt event thread. A command temporarily disables
 submission and calls the shared `Assistant.respond` on a `QThread`. Once it
 finishes, the window inserts both names and messages as literal text. The
-transcript is capped at 80 blocks, two per message. Clearing the chat also
-cancels a pending screen lock. Only the current question goes to a provider.
+transcript is capped at 80 blocks, two per message. Clearing the chat drops
+the last model exchange and cancels pending confirmations. Saved facts remain
+until explicitly forgotten.
 
 The GUI runs the existing `voice.worker` module through `QProcess`. Wake mode
 reports listening state separately from its raw audio output. The wake process
@@ -63,6 +67,31 @@ Audio failures leave keyboard input available.
 Close stops the audio worker and waits for any in-flight command to finish.
 The window does not start a second command, resume listening or speak an answer
 while closing. No tray service, conversation database or startup job is added.
+
+## Local memory
+
+Both front ends use the same assistant and memory skill. The GUI menu uses
+the normal command path, including the same one-turn confirmation checks.
+An explicit save creates the database. Starting without saved data performs
+only a path check. With `--no-memory` Laddu skips storage entirely, leaves
+personal commands local and keeps no previous model exchange.
+
+The store uses a single `memories(key, value)` table, up to 32 rows. On Linux
+it uses an owner-only directory (0700) and file (0600) and rejects links or
+insecure permissions on either. The data is plaintext. SQLite secure deletion
+is enabled for changes and does not address external backups or snapshots.
+Reads and writes open a fresh connection on the calling thread, use a 200 ms
+busy timeout and close the connection immediately. There is no database service.
+Startup retains only the name and response style. Memory commands reload the
+small table. An unavailable store leaves ordinary commands usable.
+
+A replacement, removal or reset holds a snapshot and a 30-second deadline.
+The next input consumes the pending action. A matching confirmation takes an
+immediate write transaction and checks that the snapshot still matches.
+Another session's edits therefore invalidate stale confirmations. Recognition
+errors and clearing chat invalidate both memory and screen lock requests.
+The `Reply.speech` property lets a list remain on screen without reading every
+saved value aloud.
 
 ## Adding a command
 
@@ -114,8 +143,12 @@ time and loads at most one model. A ready server is reused. Only a process
 started by Laddu is terminated by Laddu. Startup retries apply to connections
 only. There is no question replay or automatic cloud fallback.
 
-OpenAI credentials use a Pydantic secret excluded from settings dumps. The
-provider sends no previous turns, user profile, audio or tools. A provider
+OpenAI credentials use a Pydantic secret excluded from settings dumps.
+`llm.personalize` maps the selected style to a fixed instruction. Only an
+explicit local request can include a named saved detail, serialized as user
+data in Ollama's prompt. A follow-up explicitly adds the previous successful
+model exchange to the selected provider's prompt. Ordinary questions include
+neither. No provider receives audio, a whole profile or tools. A provider
 response becomes a plain-text reply, limited to 360 characters for speech.
 It cannot enter command routing again. The voice worker finishes transcription
 before inference starts, and playback follows inference. No conversation
@@ -262,10 +295,25 @@ brightness question, the real local models and captured playback. Wake and
 speech workers add memory while active. Physical devices and room acoustics
 were not measured.
 
+### Memory measurements
+
+With two saved entries the database used 12,288 bytes. Across five launches
+using the virtual environment directly, the median time to a personalized
+CLI prompt was 235 ms. The Python process used 36.7 MB RSS and measured 0.0%
+CPU over five idle seconds with one thread and no children. Across 50 recall
+commands the median round trip was 0.24 ms, with a 1.21 ms upper bound in this
+sample. The offscreen GUI with the same database used 93.7 MB RSS and measured
+0.0% CPU over three idle seconds. Actual window memory varies by compositor.
+
+Virtual ALSA input and playback exercised saving a synthetic preference in
+wake mode and recalling it in a new GUI process with push-to-talk. A third
+CLI session read the same test database. Provider request bodies were tested
+with simulated connections and no real personal data.
+
 ## Limits
 
 - Built-in commands require registered phrases. Model answers can be inaccurate.
-  Each question is independent and the assistant keeps no history.
+  Follow-up context is limited to one previous model exchange in RAM.
 - The OS may expose less RAM than the hardware label. Disk usage covers the
   root filesystem on Linux or the current drive root on Windows.
 - Battery information depends on hardware and OS support.

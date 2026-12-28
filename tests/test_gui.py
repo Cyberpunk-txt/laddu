@@ -272,3 +272,56 @@ def test_wake_model_configuration_and_private_errors(
     assert "failed" in widget.status.text()
     assert "private" not in widget.status.text()
     assert not widget.audio.action and widget.entry.isEnabled()
+
+
+def test_memory_controls_and_personalized_greeting() -> None:
+    from PySide6.QtWidgets import QMenu
+
+    widget = show()
+    widget.memory_button.click()
+    menu = widget.findChild(QMenu)
+    menu.actions()[2].trigger()
+    menu.hide()
+    assert widget.entry.text() == "Call me "
+    enter(widget, "Call me Sam")
+    widget.clear.click()
+    assert "Sam" in widget.greeting.text()
+    enter(widget, "remember my color is green")
+    enter(widget, "clear memories")
+    assert widget.confirm.isVisible() and widget.confirm.text() == "Confirm clear"
+    widget.cancel.click()
+    wait_for(lambda: widget.task is None)
+    assert not widget.confirm.isVisible()
+    enter(widget, "show memories")
+    assert "green" in widget.chat.toPlainText()
+    widget.close()
+    reopened = show()
+    assert "Sam" in reopened.greeting.text()
+    enter(reopened, "clear memories")
+    reopened.confirm.click()
+    wait_for(lambda: reopened.task is None)
+    assert not reopened.confirm.isVisible()
+    assert "Saurabh" in reopened.greeting.text()
+    reopened.clear.click()
+    enter(reopened, "show memories")
+    assert "No memories" in reopened.chat.toPlainText()
+
+
+def test_gui_memory_speech_and_context(audio: Mock) -> None:
+    provider = Mock(return_value="A short reply.")
+    widget = show(provider=provider)
+    widget.mic.click()
+    audio.readAllStandardOutput.return_value = b"Remember my city is London."
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    wait_for(lambda: widget.task is None)
+    widget.sound.click()
+    enter(widget, "show memories")
+    assert "London" in widget.chat.toPlainText()
+    audio.write.assert_called_once_with(b"Your saved memories are on screen.")
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    widget.sound.click()
+    enter(widget, "an ordinary question")
+    widget.clear.click()
+    enter(widget, "follow up why?")
+    assert "no previous" in widget.chat.toPlainText()
+    provider.assert_called_once_with("an ordinary question")

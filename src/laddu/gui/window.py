@@ -3,7 +3,7 @@
 import os
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QShortcut
 from PySide6.QtWidgets import QApplication
 
@@ -24,6 +24,11 @@ class Window(View):
     ) -> None:
         super().__init__(assistant.settings, assistant.desktop.enabled)
         self.assistant = assistant
+        self.set_name(assistant.memory.name)
+        self.memory_button.setVisible(assistant.memory.store is not None)
+        self.memory_button.clicked.connect(self._memory_menu)
+        self.confirm.clicked.connect(lambda: self._submit(self.confirm.text()))
+        self.cancel.clicked.connect(lambda: self._submit("cancel"))
         self.task: CommandTask | None = None
         self.ending = False
         self.audio = Audio(self)
@@ -66,7 +71,19 @@ class Window(View):
         available = not busy and audio in ("", "wake")
         self.entry.setEnabled(not busy)
         self._update_send()
-        for item in [self.help, self.clear, *self.shortcuts]:
+        if not busy:
+            confirmation = self.assistant.memory.confirmation
+            self.confirm.setText(confirmation.capitalize() if confirmation else "")
+            self.confirm.setVisible(bool(confirmation))
+            self.cancel.setVisible(bool(confirmation))
+        for item in [
+            self.help,
+            self.clear,
+            self.memory_button,
+            self.confirm,
+            self.cancel,
+            *self.shortcuts,
+        ]:
             item.setEnabled(available)
         self.mic.setEnabled(not busy or audio == "speak")
         self.mic.setChecked(bool(audio))
@@ -99,7 +116,7 @@ class Window(View):
 
     def _voice_error(self, message: str) -> None:
         self.audio.stop()
-        self.assistant.desktop.cancel_pending()
+        self.assistant.cancel_pending()
         self.sound.setChecked(False)
         self.wake.setChecked(False)
         self._ready()
@@ -119,7 +136,7 @@ class Window(View):
         if not self.audio.action:
             return
         self.audio.stop()
-        self.assistant.desktop.cancel_pending()
+        self.assistant.cancel_pending()
         self.wake.setChecked(False)
         self._ready()
 
@@ -156,7 +173,7 @@ class Window(View):
         if self.audio.action == "wake":
             self.audio.stop()
         if len(text) > MAX_COMMAND_LENGTH or not text.isprintable():
-            self.assistant.desktop.cancel_pending()
+            self.assistant.cancel_pending()
             self._ready()
             self.status.setText(f"Use up to {MAX_COMMAND_LENGTH} printable characters.")
             return
@@ -175,16 +192,48 @@ class Window(View):
         if self.ending:
             self.close()
             return
+        self.set_name(self.assistant.memory.name)
         self.append(self.assistant.settings.assistant_name, reply.text)
+        # The confirmation row can shrink the transcript after layout.
+        QTimer.singleShot(0, self, self.scroll_to_end)
         self.ending = reply.should_exit
         if self.sound.isChecked():
-            self.audio.start("speak", session.spoken_text(reply.text).encode())
+            self.audio.start("speak", session.spoken_text(reply.speech).encode())
             self._refresh()
         else:
             self._ready()
 
+    def _memory_menu(self) -> None:
+        """Use the same commands and confirmation rules as spoken input."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QMenu
+
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_DeleteOnClose)
+        menu.addAction("View saved memories", lambda: self._submit("show memories"))
+        menu.addAction(
+            "Remember a detail…", lambda: self._draft("Remember my ", " is ")
+        )
+        menu.addAction("Preferred name…", lambda: self._draft("Call me "))
+        style = menu.addMenu("Reply style")
+        for choice in ("Brief", "Steps", "Standard"):
+            style.addAction(
+                choice, lambda c=choice: self._submit(f"Set reply style to {c}")
+            )
+        menu.addSeparator()
+        menu.addAction("Forget a detail…", lambda: self._draft("Forget my "))
+        menu.addAction("Clear all memories…", lambda: self._submit("clear memories"))
+        menu.addAction("Memory help", lambda: self._submit("memory help"))
+        menu.popup(self.memory_button.mapToGlobal(QPoint(0, -menu.sizeHint().height())))
+
+    def _draft(self, prefix: str, suffix: str = "") -> None:
+        self.entry.setText(prefix + suffix)
+        self.entry.setCursorPosition(len(prefix))
+        self.entry.setFocus()
+
     def _clear(self) -> None:
-        self.assistant.desktop.cancel_pending()
+        self.assistant.clear_context()
+        self._refresh()
         self.chat.clear()
         self.pages.setCurrentIndex(0)
         self.clear.hide()

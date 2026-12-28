@@ -299,3 +299,59 @@ def test_cloud_voice_flow(
     body = json.loads(connection.request.call_args.args[2])
     assert body["model"] == "example-model" and body["input"] == "What is ice?"
     assert "OpenAI enabled" in capsys.readouterr().out
+
+
+def test_openai_gets_style_but_no_stored_profile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = response(
+        {
+            "status": "completed",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "Sunny."}],
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr(http.client, "HTTPSConnection", Mock(return_value=connection))
+    setup = cloud()
+    setup.respond("call me PrivateName")
+    setup.respond("remember my city is PrivateCity")
+    setup.respond("set reply style to brief")
+    assistant = cloud()
+    assert "PrivateName" in assistant.welcome()
+    assert "Ollama" in assistant.respond("Using my city, suggest a walk").text
+    assistant.respond("what is my city?")
+    assistant.respond("remember my password is PrivatePassword")
+    assistant.respond("show memories")
+    connection.request.assert_not_called()
+    assistant.respond("What is weather?")
+    payload = connection.request.call_args.args[2]
+    assert b"Private" not in payload
+    assert (
+        json.loads(payload)["input"] == "Answer in one short sentence. What is weather?"
+    )
+
+
+def test_ollama_selected_detail_is_scoped_to_one_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = response({"done": True, "message": {"content": "Open terminal."}})
+    monkeypatch.setattr(http.client, "HTTPConnection", Mock(return_value=connection))
+    assistant = Assistant(Settings(llm_provider="ollama"), desktop_enabled=True)
+    assistant.respond("remember my hobby is Walking")
+    assistant.respond("remember my city is PrivateCity")
+    assistant.respond("set reply style to steps")
+    assert (
+        assistant.respond("Using my hobby, suggest a routine.").text == "Open terminal."
+    )
+    payload = json.loads(connection.request.call_args.args[2])
+    assert payload["messages"][0]["content"] == INSTRUCTIONS
+    prompt = payload["messages"][-1]["content"]
+    assert "Walking" in prompt and "PrivateCity" not in prompt
+    assert "numbered steps" in prompt
+    assistant.respond("What is ice?")
+    assert b"Walking" not in connection.request.call_args.args[2]
+    assert connection.request.call_count == 2

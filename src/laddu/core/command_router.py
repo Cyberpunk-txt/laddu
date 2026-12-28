@@ -7,6 +7,20 @@ MAX_COMMAND_LENGTH = 256
 
 
 @dataclass(frozen=True)
+class Reply:
+    """Signal when to end the session without matching the farewell text."""
+
+    text: str
+    should_exit: bool = False
+    spoken: str | None = None
+
+    @property
+    def speech(self) -> str:
+        """Allow a private on-screen result to have a shorter spoken reply."""
+        return self.text if self.spoken is None else self.spoken
+
+
+@dataclass(frozen=True)
 class Command:
     """A primary phrase and any aliases share a single action."""
 

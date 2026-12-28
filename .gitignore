@@ -13,3 +13,6 @@ dist/
 !.env.example
 
 .models/
+
+# Local SQLite memory and transient journal files
+*.sqlite3*

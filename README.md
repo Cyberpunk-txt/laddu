@@ -29,6 +29,7 @@ question marks, periods and exclamation points.
 | `ram usage`, `disk usage` | Used and total space in decimal GB |
 | `system info` | OS name and memory visible to the OS |
 | `battery info` | Charge and power source when available |
+| `memory help` | Save, recall or forget a detail |
 | `help`, `desktop help` | Main command list or desktop examples |
 | `exit`, `quit` | Personalized goodbye |
 
@@ -59,14 +60,64 @@ uv run --extra gui --extra voice python -m laddu.voice.models --wake
 - Press **Esc** or the stop button to stop audio and disarm wake listening.
   Closing the window stops audio. An active desktop or model request finishes
   before the window closes.
-- **Clear chat** clears the visible conversation and any pending screen lock.
-  The window keeps up to 20 recent exchanges in RAM. Nothing is saved to disk.
+- **Memory** opens the local memory menu. **Clear chat** removes the visible
+  conversation, follow-up context and pending confirmations. Saved details
+  remain available. The window keeps up to 20 recent exchanges in RAM.
 
 The header shows the active provider. Use `--llm off` to keep all commands
 local. The same `--llm ollama`, `--llm openai` and `--desktop` options work in
 both interfaces. Desktop controls require explicit opt-in, including for voice.
 For lower memory use, start directly from `.venv` as above and enable wake
 listening only when you need it.
+
+## Memory and personalization
+
+Laddu stores only details you explicitly ask it to save. Use the **Memory**
+menu, type a command or speak one after the wake word. The CLI and window
+share the same local database. These commands work offline with `--llm off`.
+
+| Say or type | Result |
+| --- | --- |
+| `Call me Sam` | Use Sam in greetings and farewells across sessions |
+| `Remember my favorite color is blue` | Save a named detail |
+| `Remember that I prefer tea` | Save a detail labeled `preference` |
+| `What is my favorite color?` or `Recall favorite color` | Read one value, including aloud if speech is on |
+| `Show memories` | Display all saved details. Speech only announces that the list is on screen |
+| `Set reply style to brief` | Choose `brief`, `steps` or `standard` for model replies |
+| `Forget my name` | Remove the preferred name and use the configured `USER_NAME` again |
+| `Forget favorite color` | Remove a named detail |
+| `Clear memories` | Remove all saved details, including name and reply style |
+
+To change a saved value, repeat the save command with the new value.
+Replacing and deleting require `confirm update`, `confirm forget` or
+`confirm clear` as the next command within 30 seconds. In the GUI you can
+click the matching button. In wake mode say “Hey Laddu” again first.
+`Cancel` or another command discards the pending request.
+
+**Privacy.** Start any interface with `--no-memory` to skip the database
+and disable follow-up context for that session. For example, run
+`.venv/bin/python -m laddu --gui --no-memory --llm off`. This leaves existing
+memories intact. Memory is shared by sessions under the same OS user.
+Anyone near an active microphone can request a detail. Stop listening in
+shared spaces. Text already displayed can remain in the terminal or chat.
+
+SQLite uses `$XDG_DATA_HOME/laddu/memory.sqlite3` or
+`~/.local/share/laddu/memory.sqlite3` on Linux. The file is created on the
+first save with owner-only permissions. **The database is unencrypted.**
+Keep credentials, payment details and sensitive information out of Laddu.
+Some common credential patterns are rejected, but this check is incomplete.
+The limit is 32 details, with up to 40 characters per label, 160 per value
+and 80 for a name. Audio, chat transcripts and model output are never written
+to this database.
+
+**Model context.** Both providers receive the selected reply-style instruction
+when applicable. Laddu never automatically attaches saved facts or names.
+With Ollama, ask `Using my favorite color, suggest an outfit` to include that
+one detail in one local request. This feature is unavailable with OpenAI.
+For either model, `Follow up, why?` explicitly includes the last model question
+and answer from this session. Only one exchange is held for follow-ups.
+Managing saved details also resets this context. Use `clear context`,
+**Clear chat** or exit to discard it directly.
 
 ## Linux desktop controls
 
@@ -113,9 +164,9 @@ in a trusted room and stop listening when you leave.
 
 Language models are off by default. Set `LLM_PROVIDER` in `.env` or use
 `--llm off`, `--llm ollama` or `--llm openai` for one session. The flag wins.
-Try “Why does ice float on water?” Each question stands alone. Laddu handles
-known commands first and sends only unmatched, printable input up to 256
-characters to the selected provider. This includes typos and misheard speech.
+Try “Why does ice float on water?” Questions are independent by default.
+Laddu handles local commands first. It can send unmatched printable input
+of up to 256 characters to the selected provider, including typos and misheard speech.
 Model answers can be wrong. They are displayed or spoken and never executed.
 
 ### Local Qwen on an 8 GB machine
@@ -154,8 +205,9 @@ uv run --extra voice python -m laddu --wake --llm openai
 ```
 
 **Cloud privacy and cost.** OpenAI mode requires internet and may incur API
-charges. Laddu sends the current unmatched question or transcript and fixed
-instructions to the [Responses API](https://developers.openai.com/api/docs/guides/text).
+charges. Laddu sends the current unmatched question or transcript, instructions
+and any explicitly requested follow-up context to the
+[Responses API](https://developers.openai.com/api/docs/guides/text).
 Audio and wake detection stay local. Laddu requests `store=false`.
 [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 describe applicable retention. No provider switches automatically on failure.
@@ -270,7 +322,8 @@ uv run ruff format --check .
 
 Use `uv run ruff format .` to apply formatting. The lockfile pins dependencies.
 Runtime dependencies are psutil for system readings and Pydantic with
-pydantic-settings for configuration. The voice extra uses pywhispercpp,
+pydantic-settings for configuration. Memory uses Python's built-in SQLite
+support. Tests use a temporary data directory. The voice extra uses pywhispercpp,
 Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.
 Provider tests simulate network responses without an API key or running model.

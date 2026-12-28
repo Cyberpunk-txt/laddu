@@ -35,6 +35,15 @@ QWidget { color: #302b28; font-size: 15px; }
 #name { font-size: 34px; font-weight: 700; }
 #prompt { font-size: 18px; color: #766f68; }
 #muted, #status, #provider, #notice { font-size: 13px; color: #706962; }
+QMenu { background: #fffdfa; border: 1px solid #e5dfd8; padding: 5px; }
+QMenu::item { padding: 8px 22px 8px 12px; border-radius: 6px; }
+QMenu::item:selected { background: #ffebdd; color: #b43d12; }
+QPushButton#choice { border: 1px solid #ded7d0; border-radius: 14px;
+                      padding: 6px 14px; background: #ffffff; }
+QPushButton#choice:hover { background: #f5eee7; }
+QPushButton#confirm { background: #be451d; color: white; border-radius: 14px;
+                       padding: 6px 14px; }
+QPushButton#confirm:hover { background: #a43d19; }
 #notice { color: #a43d19; }
 #status { color: #ac4219; font-weight: 600; }
 QPushButton { background: transparent; border: 1px solid transparent;
@@ -112,10 +121,23 @@ class View(QWidget):
         self.status.setWordWrap(True)
         self.status.setMinimumHeight(22)
         body.addWidget(self.status)
+        choices = QHBoxLayout()
+        choices.addStretch()
+        self.confirm = QPushButton()
+        self.cancel = QPushButton("Cancel")
+        for choice in (self.confirm, self.cancel):
+            choice.setObjectName("confirm" if choice is self.confirm else "choice")
+            choice.setCursor(Qt.PointingHandCursor)
+            choice.hide()
+            choices.addWidget(choice)
+        choices.addStretch()
+        body.addLayout(choices)
         body.addWidget(self._composer(settings))
         footer = QHBoxLayout()
         self.help = button("Commands", "commands")
         footer.addWidget(self.help)
+        self.memory_button = button("Memory", "bookmark")
+        footer.addWidget(self.memory_button)
         self.clear = button("Clear chat", "clear")
         self.clear.hide()
         footer.addWidget(self.clear)
@@ -174,13 +196,10 @@ class View(QWidget):
         mascot.setPixmap(picture)
         box.addWidget(mascot, alignment=Qt.AlignCenter)
         box.addSpacing(16)
-        greeting = label(hello(settings.user_name), "name")
-        greeting.setToolTip(greeting.text())
-        greeting.ensurePolished()
-        greeting.setText(
-            greeting.fontMetrics().elidedText(greeting.text(), Qt.ElideRight, 480)
-        )
-        box.addWidget(greeting, alignment=Qt.AlignCenter)
+        self.greeting = label("", "name")
+        self.greeting.ensurePolished()
+        self.set_name(settings.user_name)
+        box.addWidget(self.greeting, alignment=Qt.AlignCenter)
         box.addSpacing(6)
         box.addWidget(
             label("How can I help you today?", "prompt"), alignment=Qt.AlignCenter
@@ -203,6 +222,13 @@ class View(QWidget):
         box.addLayout(shortcuts)
         box.addStretch(4)
         return home
+
+    def set_name(self, name: str) -> None:
+        text = hello(name)
+        self.greeting.setToolTip(text)
+        self.greeting.setText(
+            self.greeting.fontMetrics().elidedText(text, Qt.ElideRight, 480)
+        )
 
     def _composer(self, settings: Settings) -> QWidget:
         frame = QFrame(objectName="composer")
@@ -265,5 +291,8 @@ class View(QWidget):
         block.setTopMargin(5)
         cursor.insertBlock(block)
         cursor.insertText(text.replace("\n", "\u2028"), QTextCharFormat())
+        self.scroll_to_end()
+
+    def scroll_to_end(self) -> None:
         bar = self.chat.verticalScrollBar()
         bar.setValue(bar.maximum())

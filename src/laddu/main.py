@@ -67,11 +67,11 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
             try:
                 command = _read_command(voice, listener)
             except session.VoiceError as error:
-                assistant.desktop.cancel_pending()
+                assistant.cancel_pending()
                 print(error, file=sys.stderr)
                 continue
             except WakeError as error:
-                assistant.desktop.cancel_pending()
+                assistant.cancel_pending()
                 print(f"{error} Using text mode.", file=sys.stderr)
                 listener = None
                 voice = playback = False
@@ -81,7 +81,7 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
             print(f"{name}: {reply.text}", flush=True)
             if playback:
                 try:
-                    session.speak(reply.text)
+                    session.speak(reply.speech)
                 except session.VoiceError as error:
                     print(f"{error} Spoken replies disabled.", file=sys.stderr)
                     playback = False
@@ -96,6 +96,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
     parser.add_argument(
         "--gui", action="store_true", help="open the optional PySide6 desktop window"
+    )
+    parser.add_argument(
+        "--no-memory",
+        action="store_true",
+        help="skip saved memories and follow-up context for this session",
     )
     parser.add_argument(
         "--desktop",
@@ -129,7 +134,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     configure_logging(settings.log_level, settings.debug)
-    assistant = Assistant(settings, desktop_enabled=args.desktop)
+    assistant = Assistant(
+        settings, desktop_enabled=args.desktop, memory_enabled=not args.no_memory
+    )
     if args.gui:
         try:
             from laddu.gui.window import run_gui
