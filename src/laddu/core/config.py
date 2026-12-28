@@ -1,21 +1,16 @@
 """Read and validate local settings once at startup."""
 
-from typing import Literal
+import os
+from pathlib import Path
+from typing import Any, Literal
 
-from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
-class Settings(BaseSettings):
+class Settings(BaseModel):
     """Environment variables take precedence over a local .env and defaults."""
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-        frozen=True,
-        hide_input_in_errors=True,
-    )
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     assistant_name: str = "Laddu"
     user_name: str = "Saurabh"
@@ -25,6 +20,39 @@ class Settings(BaseSettings):
     llm_provider: Literal["off", "ollama", "openai"] = "off"
     openai_model: str = Field(default="gpt-6-luna", pattern=r"^[a-zA-Z0-9._:-]{1,128}$")
     openai_api_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
+    offline: bool = Field(default=False, exclude=True)
+
+    def __init__(
+        self,
+        *,
+        _env_file: str | Path | None = ".env",
+        offline: bool = False,
+        **overrides: Any,
+    ) -> None:
+        """Load only known scalar settings. Offline mode is a session choice."""
+        fields = type(self).model_fields.keys() - {"offline"}
+        values = {}
+        if _env_file is not None and Path(_env_file).is_file():
+            from dotenv import dotenv_values
+
+            values.update(
+                (key.lower(), value)
+                for key, value in dotenv_values(_env_file).items()
+                if key.lower() in fields and value is not None
+            )
+        values.update(
+            (key.lower(), value)
+            for key, value in os.environ.items()
+            if key.lower() in fields
+        )
+        values.update(overrides)
+        if offline:
+            if overrides.get("llm_provider") == "openai":
+                raise ValueError("OpenAI requires online mode.")
+            values["llm_provider"] = overrides.get("llm_provider", "ollama")
+            values.pop("openai_api_key", None)
+            values.pop("openai_model", None)
+        super().__init__(offline=offline, **values)
 
     @field_validator("assistant_name", "user_name", "wake_word")
     @classmethod

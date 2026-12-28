@@ -1,7 +1,17 @@
 """Isolate differences in host OS naming, volumes and battery support."""
 
+import os
 import platform
 from pathlib import Path
+
+
+def inference_threads() -> int:
+    """Leave CPU capacity for the desktop during serial foreground inference."""
+    try:
+        available = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        available = os.cpu_count() or 2
+    return min(4, max(1, available // 2))
 
 
 def os_name() -> str:

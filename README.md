@@ -18,6 +18,35 @@ use `uv run --offline python -m laddu` to prevent uv from accessing the network.
 On Linux, `.venv/bin/python -m laddu` also runs the installed app directly and
 saves the memory used by the uv launcher.
 
+## Offline mode on an 8 GB machine
+
+Use Laddu's `--offline` flag after installing the packages and models you need.
+For the lightest session, use the keyboard with AI off. For offline AI,
+install [local Qwen](#local-qwen-on-an-8-gb-machine) once. For the window
+and voice, also complete the [wake setup](#hands-free-wake-mode) and run
+`uv sync --extra gui --extra voice` before disconnecting.
+
+```bash
+.venv/bin/python -m laddu --offline --llm off
+.venv/bin/python -m laddu --offline
+.venv/bin/python -m laddu --offline --gui --desktop --wake
+```
+
+- `--offline` selects local Ollama for general questions even when the
+  environment or `.env` specifies OpenAI. Add `--llm off` to skip inference.
+  Without `--offline`, the previous provider settings still apply.
+- This mode rejects `--llm openai` and `--browser`. It also disables
+  `open browser` through the desktop launcher. It controls Laddu's requests.
+  Other desktop apps and independently managed servers have their own
+  network settings.
+- No automatic downloads or cloud fallback occur. If speech setup is missing,
+  type commands. If the local model is missing or memory is low, built-in
+  commands, SQLite memory and local desktop controls remain available.
+- Omit `--wake` for lower idle RAM. In the GUI, the microphone still works
+  on demand when the voice packages and models are installed.
+
+## Commands
+
 Type `help` to see the main commands. Commands ignore case, extra spaces and trailing
 question marks, periods and exclamation points.
 
@@ -235,9 +264,11 @@ uv run --offline --extra voice python -m laddu --wake --llm ollama
 For voice and wake commands, complete the corresponding model setup below.
 Laddu uses Ollama on `127.0.0.1:11434`. If no server is listening, it starts
 a temporary local server for the question and stops it before playback. An
-existing server stays running. Qwen uses two CPU threads, a 1,024-token
-context and up to 96 output tokens. Laddu requests immediate unloading after
-each answer. Allow extra time for loading, especially if the OS is swapping.
+existing server stays running. Before launching its own server, Laddu checks
+for at least 1.5 GiB available RAM. Qwen uses one to four CPU threads, a
+1,024-token context and up to 96 output tokens. Laddu requests immediate
+unloading after each answer. Allow extra time for loading, especially if the
+OS is swapping.
 
 ### OpenAI API
 
@@ -258,8 +289,8 @@ and any explicitly requested follow-up context to the
 Audio and wake detection stay local. Laddu requests `store=false`.
 [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 describe applicable retention. No provider switches automatically on failure.
-`uv --offline` controls package access only. For offline operation use
-`--llm off` or a locally installed Ollama model and omit `--browser`.
+`uv --offline` controls package access only. Pass `--offline` after
+`python -m laddu` to enforce Laddu's offline mode too.
 
 ## Push-to-talk voice mode
 
@@ -370,7 +401,7 @@ uv run ruff format --check .
 
 Use `uv run ruff format .` to apply formatting. The lockfile pins dependencies.
 Runtime dependencies are psutil for system readings and Pydantic with
-pydantic-settings for configuration. Memory uses Python's built-in SQLite
+python-dotenv for configuration. Memory uses Python's built-in SQLite
 support. Tests use a temporary data directory. The voice extra uses pywhispercpp,
 Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.
@@ -380,6 +411,20 @@ GUI tests use Qt's offscreen platform and skip when the GUI extra is absent.
 Browser tests simulate the worker by default. The opt-in test above requires
 Playwright and Chromium. It uses offline fixture pages in a headless browser.
 No test uses physical audio devices. pytest and Ruff are development tools.
+
+### Repeat the benchmarks
+
+Run each measurement separately from the project root with the needed extras
+installed. The benchmark uses a temporary memory database, an offscreen
+window and synthetic speech. The Qwen test uses the local model and a fixed
+question. It never selects a cloud provider.
+
+```bash
+.venv/bin/python tools/benchmark.py cli
+.venv/bin/python tools/benchmark.py gui --runs 3
+.venv/bin/python tools/benchmark.py voice --runs 3
+.venv/bin/python tools/benchmark.py qwen --runs 3
+```
 
 See [architecture and measurements](docs/architecture.md), the
 [roadmap](docs/roadmap.md) and the [project specification](PROJECT.md).

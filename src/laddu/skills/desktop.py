@@ -41,13 +41,21 @@ def _message(text: str) -> Command:
 class DesktopSkill:
     """Keep permission and a single expiring lock request scoped to one session."""
 
-    def __init__(self, enabled: bool, clock: Callable[[], float] = monotonic) -> None:
+    def __init__(
+        self,
+        enabled: bool,
+        clock: Callable[[], float] = monotonic,
+        *,
+        offline: bool = False,
+    ) -> None:
         self.enabled = enabled
+        self.offline = offline
         self._clock = clock
         self._lock_until: float | None = None
 
     def help_text(self) -> str:
-        return _HELP if self.enabled else f"{_DISABLED} {_HELP}"
+        help_text = _HELP.replace("browser, ", "") if self.offline else _HELP
+        return help_text if self.enabled else f"{_DISABLED} {help_text}"
 
     def cancel_pending(self) -> None:
         self._lock_until = None
@@ -65,6 +73,8 @@ class DesktopSkill:
                 return _message("No active lock request. Say lock screen first.")
             return Command(("confirm lock",), linux.lock_screen, exits=True)
 
+        if self.offline and re.fullmatch(r"(open|launch) (the )?browser", phrase):
+            return _message("Browser commands are unavailable in offline mode.")
         action = _action(phrase)
         lock = phrase in ("lock screen", "lock the screen", "lock my screen")
         if action is None and not lock:

@@ -6,7 +6,6 @@ import sys
 from collections.abc import Sequence
 
 from pydantic import ValidationError
-from pydantic_settings import SettingsError
 
 from laddu.core.assistant import Assistant
 from laddu.core.config import Settings
@@ -39,6 +38,8 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
     """Block on input between commands and sign off once on interruption."""
     name = assistant.settings.assistant_name
     print(f"{name}: {assistant.welcome()}", flush=True)
+    if assistant.settings.offline:
+        print("Offline mode. Cloud and browser controls are disabled.", flush=True)
     if assistant.browser.enabled:
         print(
             "Browser controls enabled. Searches go to the named site. "
@@ -103,6 +104,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
     parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="use local Ollama or --llm off and disable all browser commands",
+    )
+    parser.add_argument(
         "--gui", action="store_true", help="open the optional PySide6 desktop window"
     )
     parser.add_argument(
@@ -136,13 +142,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='listen for "Hey Laddu" and speak replies until exit or Ctrl+C',
     )
     args = parser.parse_args(argv)
+    if args.offline and (args.browser or args.llm == "openai"):
+        parser.error("--offline cannot be combined with --browser or --llm openai")
     try:
-        settings = Settings(llm_provider=args.llm) if args.llm else Settings()
+        settings = Settings(
+            offline=args.offline, **({"llm_provider": args.llm} if args.llm else {})
+        )
     except ValidationError as error:
         fields = ", ".join(str(e["loc"][0]).upper() for e in error.errors())
         print(f"Invalid configuration. Check {fields}.", file=sys.stderr)
         return 2
-    except (SettingsError, OSError, UnicodeError):
+    except (OSError, UnicodeError):
         print("Could not read configuration. Check .env.", file=sys.stderr)
         return 2
 

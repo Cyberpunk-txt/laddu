@@ -26,6 +26,10 @@ class Window(View):
             assistant.settings, assistant.desktop.enabled, assistant.browser.enabled
         )
         self.assistant = assistant
+        # Render each state once per window, including during wake transitions.
+        self._mic_icons = (self.mic.icon(), icon("stop", "white"))
+        self._wake_icons = (switch(False), switch(True))
+        self._sound_icons = (self.sound.icon(), icon("sound"))
         self.set_name(assistant.memory.name)
         self.memory_button.setVisible(assistant.memory.store is not None)
         self.browser_button.clicked.connect(self._browser_menu)
@@ -97,11 +101,11 @@ class Window(View):
         title = "Stop audio (Esc)" if audio else "Record a command"
         self.mic.setToolTip(title)
         self.mic.setAccessibleName(title)
-        self.mic.setIcon(icon("stop", "white") if audio else icon("mic", "#c74a19"))
+        self.mic.setIcon(self._mic_icons[bool(audio)])
         self.wake.setEnabled(not busy and audio in ("", "wake", "transcribe"))
-        self.wake.setIcon(switch(self.wake.isChecked()))
+        self.wake.setIcon(self._wake_icons[self.wake.isChecked()])
         self.sound.setEnabled(not busy)
-        self.sound.setIcon(icon("sound" if self.sound.isChecked() else "silent"))
+        self.sound.setIcon(self._sound_icons[self.sound.isChecked()])
 
     def _voice_ready(self) -> bool:
         try:

@@ -33,8 +33,8 @@ class Assistant:
     ) -> None:
         self.settings = settings
         self.provider = provider if provider is not None else get_provider(settings)
-        self.desktop = DesktopSkill(desktop_enabled)
-        self.browser = BrowserSkill(browser_enabled)
+        self.desktop = DesktopSkill(desktop_enabled, offline=settings.offline)
+        self.browser = BrowserSkill(browser_enabled, offline=settings.offline)
         self.memory = MemorySkill(
             MemoryStore() if memory_enabled else None, settings.user_name
         )

@@ -11,6 +11,7 @@ from laddu.core.command_router import MAX_COMMAND_LENGTH, SENSITIVE, Command, no
 from laddu.platforms import base, linux_desktop
 
 _DISABLED = "Browser automation is off. Start Laddu with --browser to enable it."
+_OFFLINE = "Browser commands are unavailable in offline mode."
 _HELP = (
     "Open Google, YouTube, Wikipedia or GitHub. Search Google or YouTube for a topic. "
     "Say go back, go forward, refresh page, new tab, next tab, previous tab, "
@@ -69,13 +70,22 @@ def _parse(text: str, phrase: str) -> Request | None:
 class BrowserSkill:
     """Only explicit requests may start or control Laddu's temporary browser."""
 
-    def __init__(self, enabled: bool, clock: Callable[[], float] = monotonic) -> None:
-        self.enabled = enabled
+    def __init__(
+        self,
+        enabled: bool,
+        clock: Callable[[], float] = monotonic,
+        *,
+        offline: bool = False,
+    ) -> None:
+        self.offline = offline
+        self.enabled = enabled and not offline
         self.session = BrowserSession()
         self._clock = clock
         self._pending: tuple[Request, float] | None = None
 
     def help_text(self) -> str:
+        if self.offline:
+            return _OFFLINE
         return _HELP if self.enabled else f"{_DISABLED} {_HELP}"
 
     @property
@@ -101,6 +111,8 @@ class BrowserSkill:
         request = _parse(clean, phrase)
         if self.enabled and re.fullmatch(r"(open|launch) (the )?browser", phrase):
             request = Request("new")
+        if self.offline and (request or _RESERVED.match(phrase)):
+            return _message(_OFFLINE)
         if not request:
             if _RESERVED.match(phrase):
                 return _message("Unsupported browser request. Try 'browser help'.")

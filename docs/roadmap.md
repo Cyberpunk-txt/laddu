@@ -15,10 +15,11 @@ Later milestones have no fixed timeline.
 | 6 | Desktop GUI | Implemented |
 | 7 | Memory and personalization | Implemented |
 | 8 | Browser automation | Implemented |
-| 9 | Offline AI and performance optimization | Next |
-| 10 | Windows support | Planned |
+| 9 | Offline AI and performance optimization | Implemented |
+| 10 | Windows support | Next |
 | 11 | macOS support | Planned |
 | 12 | Testing, packaging and release | Planned |
 
 Only explicit memory commands persist user details. Chat and follow-up
 context remain temporary. Playwright uses a separate, temporary Chromium session.
+Offline mode disables browser access and cloud answers for the session.

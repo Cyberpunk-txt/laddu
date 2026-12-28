@@ -289,3 +289,26 @@ def test_unapproved_redirect_closes_tab() -> None:
     reply = asyncio.run(tabs.execute(Request("visit", "GitHub")))
     assert "redirected" in reply
     page.close.assert_awaited_once()
+
+
+def test_offline_blocks_managed_and_desktop_browsers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(linux_desktop, "open_target", Mock())
+    assistant = Assistant(
+        Settings(offline=True), desktop_enabled=True, browser_enabled=True
+    )
+    assert not assistant.browser.enabled
+    assert "browser" not in assistant.respond("desktop help").text
+    for request in (
+        "open browser",
+        "launch the browser",
+        "open Google",
+        "search YouTube for test",
+        "new tab",
+        "browser help",
+    ):
+        assert "offline" in assistant.respond(request).text
+    linux_desktop.open_target.assert_not_called()
+    linux_desktop.require_unlocked.assert_not_called()
+    assert not assistant.browser.session.running

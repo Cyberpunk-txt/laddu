@@ -176,7 +176,10 @@ class View(QWidget):
         dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
         row.addSpacing(6)
         row.addWidget(dot)
-        row.addWidget(label(provider[settings.llm_provider], "provider"))
+        title = provider[settings.llm_provider]
+        if settings.offline:
+            title = "Offline" if settings.llm_provider == "off" else "Offline · Qwen"
+        row.addWidget(label(title, "provider"))
         row.addStretch()
         self.browser_button = button("", "globe")
         self.browser_button.setAccessibleName("Browser controls")

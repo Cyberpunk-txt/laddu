@@ -9,7 +9,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from laddu.llm import INSTRUCTIONS, ModelError
+from laddu.llm import ModelError
+from laddu.platforms.base import inference_threads
 
 if TYPE_CHECKING:
     from http.client import HTTPConnection
@@ -18,11 +19,22 @@ HOST = "127.0.0.1"
 PORT = 11434
 # Same Ollama manifest as qwen2.5:1.5b-instruct-q4_K_M (65ec06548149).
 MODEL = "qwen2.5:1.5b"
+INSTRUCTIONS = (
+    "You are Laddu. Reply in plain text, at most two sentences and 40 words. "
+    "Admit uncertainty. No actions, computer access or live data."
+)
 
 
 @contextmanager
-def _server() -> Iterator[None]:
+def _server() -> Iterator[subprocess.Popen[bytes]]:
     """Own a loopback-only Ollama server for one turn when none is running."""
+    import psutil
+
+    # Measured cold load is about 1.14 GB. Leave room for the desktop.
+    if psutil.virtual_memory().available < 1536 * 1024**2:
+        raise ModelError(
+            "Low memory. Free up RAM before starting Qwen. Local commands still work."
+        )
     env = {
         **os.environ,
         "OLLAMA_HOST": f"{HOST}:{PORT}",
@@ -31,7 +43,7 @@ def _server() -> Iterator[None]:
         "OLLAMA_NUM_PARALLEL": "1",
         "OLLAMA_MAX_LOADED_MODELS": "1",
     }
-    env.pop("OPENAI_API_KEY", None)
+    env = {k: v for k, v in env.items() if k.upper() != "OPENAI_API_KEY"}
     try:
         process = subprocess.Popen(
             ["ollama", "serve"],
@@ -45,7 +57,7 @@ def _server() -> Iterator[None]:
             "Could not start Ollama. Check the local installation."
         ) from None
     try:
-        yield
+        yield process
     finally:
         if process.poll() is None:
             process.terminate()
@@ -65,8 +77,12 @@ def _connect() -> Iterator[HTTPConnection]:
     try:
         connection.connect()
     except ConnectionRefusedError:
-        with _server():
+        with _server() as process:
             for _ in range(50):
+                if process.poll() is not None:
+                    raise ModelError(
+                        "Ollama stopped during startup. Check the installation."
+                    ) from None
                 time.sleep(0.1)
                 try:
                     connection.connect()
@@ -95,7 +111,7 @@ def answer(question: str) -> str:
         "keep_alive": 0,
         "options": {
             "num_gpu": 0,
-            "num_thread": 2,
+            "num_thread": inference_threads(),
             "num_ctx": 1024,
             "num_batch": 64,
             "num_predict": 96,

@@ -69,11 +69,16 @@ class MemoryStore:
         from contextlib import closing
 
         try:
-            uri = path.absolute().as_uri() + "?mode=rw"
-            with closing(sqlite3.connect(uri, uri=True, timeout=0.2)) as db, db:
+            mode = "ro" if before is None else "rw"
+            uri = path.absolute().as_uri() + "?mode=" + mode
+            # Each short transaction executes its statements just once.
+            connection = sqlite3.connect(
+                uri, uri=True, timeout=0.2, cached_statements=0
+            )
+            with closing(connection) as db, db:
                 db.execute("PRAGMA trusted_schema=OFF")
-                db.execute("PRAGMA secure_delete=ON")
                 if before is not None:
+                    db.execute("PRAGMA secure_delete=ON")
                     db.execute("BEGIN IMMEDIATE")
                     db.execute(
                         "CREATE TABLE IF NOT EXISTS memories "

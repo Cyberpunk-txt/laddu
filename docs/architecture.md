@@ -28,7 +28,7 @@ startup side effects.
 
 | Module | Responsibility |
 | --- | --- |
-| `core/config.py` | Load immutable settings using Pydantic. Environment variables override the local UTF-8 .env file, which overrides defaults. |
+| `core/config.py` | Validate immutable settings with Pydantic. Explicit options override environment variables, then UTF-8 .env values and defaults. Import python-dotenv only when the file exists. |
 | `core/memory.py` | Resolve the per-user SQLite path, enforce file permissions and apply parameterized changes inside short transactions. |
 | `skills/memory.py` | Parse local memory commands, bound input, maintain name and reply style, and check confirmation before changing existing data. |
 | `utils/logger.py` | Set the stderr log level and format. No log files are created. |
@@ -52,7 +52,8 @@ startup side effects.
 Only the optional `gui` extra needs PySide6 Essentials and its matching Shiboken
 binding. The window uses Qt Widgets and a steady text caret to avoid periodic
 repaints. The transcript and audio transport are created on first use. System
-skills import psutil on demand.
+skills import psutil on demand. Each window reuses the six microphone,
+wake and playback icons across control refreshes.
 
 All widget access stays on the Qt event thread. A command temporarily disables
 submission and calls the shared `Assistant.respond` on a `QThread`. Once it
@@ -85,8 +86,9 @@ The store uses a single `memories(key, value)` table, up to 32 rows. On Linux
 it uses an owner-only directory (0700) and file (0600) and rejects links or
 insecure permissions on either. The data is plaintext. SQLite secure deletion
 is enabled for changes and does not address external backups or snapshots.
-Reads and writes open a fresh connection on the calling thread, use a 200 ms
-busy timeout and close the connection immediately. There is no database service.
+Reads open SQLite in read-only mode. Each operation uses a fresh connection
+on the calling thread, skips statement caching, uses a 200 ms busy timeout
+and closes the connection immediately. There is no database service.
 Startup retains only the name and response style. Memory commands reload the
 small table. An unavailable store leaves ordinary commands usable.
 
@@ -162,6 +164,13 @@ can store data during the session. Avoid signing in or entering secrets.
 
 ## Language models
 
+The session-only `--offline` option overrides environment provider selection,
+discards cloud configuration and chooses Ollama unless the caller specifies
+`--llm off`. Incompatible flags fail before either front end starts. The
+browser skill disables automation and the desktop skill blocks the browser
+launcher. This policy covers Laddu's actions, without changing host network
+settings or the policies of independently running applications.
+
 The same `Assistant.respond` method accepts typed and transcribed questions.
 Command matching always runs first. A failed skill stays local. When the router
 finds no match, the assistant checks input length and printability before
@@ -179,6 +188,14 @@ temporary server has cloud functionality disabled, accepts one request at a
 time and loads at most one model. A ready server is reused. Only a process
 started by Laddu is terminated by Laddu. Startup retries apply to connections
 only. There is no question replay or automatic cloud fallback.
+
+Before starting a temporary server, the adapter checks available RAM once.
+The 1.5 GiB threshold leaves headroom over the measured 1.14 GB load.
+Existing servers may already have the model loaded and are contacted
+directly. Early server exit ends the startup wait. Qwen and Whisper take
+half of the available logical CPUs rounded down, with a minimum of one
+thread and maximum of four. CPU affinity takes precedence over host count.
+Local instructions are kept short to limit prompt processing.
 
 OpenAI credentials use a Pydantic secret excluded from settings dumps.
 `llm.personalize` maps the selected style to a fixed instruction. Only an
@@ -210,7 +227,8 @@ routed, then a separate worker speaks the reply. Help reads each primary phrase
 once. Playback finishes before the next prompt. No wake word or passive listening
 is active.
 
-Each operation uses a fresh foreground process with two inference threads.
+Each operation uses a fresh foreground process. Speech synthesis uses two
+threads and recognition uses the bounded CPU count described above.
 This adds model loading time but releases native memory after each operation,
 keeps both models from occupying RAM together and isolates native library failures.
 Workers have timeouts and no shell. Native stderr is suppressed to avoid exposing
@@ -239,6 +257,44 @@ process can leave NumPy and Whisper in the short-lived voice workers.
    after playback completes does the next listening cycle begin.
 
 ## Resource use
+
+### Milestone 9 comparison
+
+The baseline was commit `e1c0a6d`. Both runs used the installed Python 3.12
+environment on the same Ryzen 5 4600HS Linux machine. See
+[benchmark commands](../README.md#repeat-the-benchmarks) and
+[`tools/benchmark.py`](../tools/benchmark.py). Times are medians unless noted.
+Earlier measurements below describe their respective milestones.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| CLI startup to prompt, 5 launches | 231 ms | 191 ms |
+| CLI idle RSS, 5 launches | 36.8 MB | 33.1 MB |
+| Offscreen GUI idle RSS, 3 launches | 92.9 MB | 88.7 MB |
+| CLI and offscreen GUI idle CPU, 3 seconds each | 0.0% | 0.0% |
+| Slowest of 25 built-in commands | 100.9 ms | 100.8 ms |
+| SQLite recall, 50 commands | 0.447 ms | 0.274 ms |
+| GUI control refresh, 100 calls | 0.586 ms | 0.021 ms |
+| Whisper transcription including worker, 3 samples | 1.126 s | 0.849 s |
+| Speech synthesis including model load, 3 samples | 2.615 s | 3.089 s |
+| Short Qwen turn through CLI exit, 3 samples | 6.865 s | 7.062 s |
+| Qwen peak summed child RSS, median of 3 runs | 1,137 MB | 1,136 MB |
+
+The CLI had no idle children. The GUI ran with browser controls enabled
+and no browser open. Refresh timing measures updating controls without
+repainting. The voice benchmark synthesizes “What time is it?” and checks
+the transcript. It excludes physical recording and playback. Shorter
+Whisper windows caused repeated words in trials, so the full window remains.
+
+Qwen answered a fixed question about France's capital with a fresh local
+server each time. RSS was sampled about every 50 ms and includes shared
+pages. Neither the Qwen turn nor synthesis got faster in this sample.
+Model loading, CPU load and generated output vary. These small samples
+cannot establish a general latency improvement for those stages. Keeping
+the models unloaded between turns limits idle memory at the cost of startup
+time. Wake listening, a native compositor and real websites add memory.
+
+### Earlier baseline
 
 The idle CLI runs in one thread. Only the CPU command waits for a sampling
 interval for system information. Language models make requests only when enabled

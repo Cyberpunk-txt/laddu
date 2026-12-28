@@ -100,3 +100,13 @@ def test_missing_battery(assistant: Assistant, monkeypatch: pytest.MonkeyPatch) 
     assert assistant.respond("battery").text == expected
     monkeypatch.delattr(psutil, "sensors_battery")
     assert assistant.respond("battery").text == expected
+
+
+@pytest.mark.parametrize(("count", "threads"), [(1, 1), (4, 2), (6, 3), (12, 4)])
+def test_inference_respects_cpu_affinity(
+    monkeypatch: pytest.MonkeyPatch, count: int, threads: int
+) -> None:
+    monkeypatch.setattr(
+        base.os, "sched_getaffinity", lambda _: set(range(count)), raising=False
+    )
+    assert base.inference_threads() == threads

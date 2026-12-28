@@ -3,10 +3,9 @@
 import numpy as np
 from numpy.typing import NDArray
 
+from laddu.platforms.base import inference_threads
 from laddu.voice import SAMPLE_RATE as SAMPLE_RATE
 from laddu.voice.models import VOICE, WHISPER
-
-THREADS = 2
 
 
 def transcribe(samples: NDArray[np.float32]) -> str:
@@ -22,7 +21,7 @@ def transcribe(samples: NDArray[np.float32]) -> str:
     model = Model(
         str(WHISPER.resolve()),
         context_params={"use_gpu": False},
-        n_threads=THREADS,
+        n_threads=inference_threads(),
         language="en",
         print_progress=False,
         no_timestamps=True,
@@ -44,7 +43,7 @@ def synthesize(text: str) -> tuple[NDArray[np.float32], int]:
         tokens=str(VOICE / "tokens.txt"),
         data_dir=str(VOICE / "espeak-ng-data"),
     )
-    model = sherpa.OfflineTtsModelConfig(vits=vits, num_threads=THREADS, provider="cpu")
+    model = sherpa.OfflineTtsModelConfig(vits=vits, num_threads=2, provider="cpu")
     config = sherpa.OfflineTtsConfig(model=model, max_num_sentences=1)
     if not config.validate():
         raise ValueError("Invalid voice model")

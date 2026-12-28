@@ -365,3 +365,20 @@ def test_browser_menu_confirmation_and_voice(
     client.perform.assert_called_with(Request("quit"))
     widget.close()
     client.close.assert_called_once()
+
+
+def test_offline_gui_and_reused_icons(monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    widget = Window(Assistant(Settings(offline=True), desktop_enabled=True))
+    widget.show()
+    assert "Offline" in widget.findChild(QLabel, "provider").text()
+    assert not widget.browser_button.isVisible()
+    assert not widget.notice.isVisible()
+    monkeypatch.setattr(window, "icon", lambda *args: pytest.fail("re-render"))
+    monkeypatch.setattr(window, "switch", lambda *args: pytest.fail("re-render"))
+    enter(widget, "open browser")
+    assert "offline" in widget.chat.toPlainText()
+    enter(widget, "hello")
+    assert "Hello," in widget.chat.toPlainText()

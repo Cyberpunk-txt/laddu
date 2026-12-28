@@ -198,6 +198,7 @@ def test_existing_ollama_is_local_bounded_and_reused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     connection = response({"done": True, "message": {"content": "Ice floats."}})
+    monkeypatch.setattr(ollama, "inference_threads", lambda: 3)
     local = Mock(return_value=connection)
     monkeypatch.setattr(http.client, "HTTPConnection", local)
     assistant = Assistant(Settings(llm_provider="ollama", openai_api_key="private"))
@@ -213,7 +214,7 @@ def test_existing_ollama_is_local_bounded_and_reused(
     assert body["messages"][-1] == {"role": "user", "content": "Does ice float?"}
     assert body["stream"] is False and body["keep_alive"] == 0
     assert body["options"] == {
-        "num_thread": 2,
+        "num_thread": 3,
         "num_gpu": 0,
         "num_ctx": 1024,
         "num_predict": 96,
@@ -228,6 +229,7 @@ def test_managed_ollama_is_cleaned_up(
     monkeypatch: pytest.MonkeyPatch, failure: type[BaseException] | None
 ) -> None:
     connection = response({"done": True, "message": {"content": "Hi."}})
+    monkeypatch.setattr("psutil.virtual_memory", lambda: Mock(available=2**31))
     connection.connect.side_effect = [
         ConnectionRefusedError,
         ConnectionRefusedError,
@@ -348,10 +350,100 @@ def test_ollama_selected_detail_is_scoped_to_one_request(
         assistant.respond("Using my hobby, suggest a routine.").text == "Open terminal."
     )
     payload = json.loads(connection.request.call_args.args[2])
-    assert payload["messages"][0]["content"] == INSTRUCTIONS
+    assert payload["messages"][0]["content"] == ollama.INSTRUCTIONS
     prompt = payload["messages"][-1]["content"]
     assert "Walking" in prompt and "PrivateCity" not in prompt
     assert "numbered steps" in prompt
     assistant.respond("What is ice?")
     assert b"Walking" not in connection.request.call_args.args[2]
     assert connection.request.call_count == 2
+
+
+def test_offline_overrides_cloud_and_preserves_local_commands(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    Path(".env").write_text("LLM_PROVIDER=openai\nOPENAI_API_KEY=private\n")
+    monkeypatch.setenv("OPENAI_MODEL", "invalid model")
+    settings = Settings(offline=True)
+    assert settings.llm_provider == "ollama"
+    assert settings.openai_api_key is None
+    assert "private" not in repr(settings)
+    connection = response({"done": True, "message": {"content": "Frozen water."}})
+    local = Mock(return_value=connection)
+    monkeypatch.setattr(http.client, "HTTPConnection", local)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("What is ice?\nhello\nexit\n"))
+    assert main(["--offline"]) == 0
+    out = capsys.readouterr().out
+    assert "Offline mode" in out and "Frozen water." in out and "Hello," in out
+    local.assert_called_once_with("127.0.0.1", 11434, timeout=45)
+
+
+@pytest.mark.parametrize("options", [["--llm", "openai"], ["--browser"]])
+def test_offline_rejects_conflicting_flags(options: list[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["--offline", *options])
+    assert error.value.code == 2
+
+
+def test_offline_without_model_or_network(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO("remember my color is blue\nrecall color\nquestion\nexit\n"),
+    )
+    assert main(["--offline", "--llm", "off"]) == 0
+    out = capsys.readouterr().out
+    assert "blue" in out and "Type 'help'" in out
+
+
+def test_offline_low_memory_skips_temporary_server_and_recovers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = response({"done": True, "message": {"content": "Okay."}})
+    connection.connect.side_effect = [ConnectionRefusedError, None]
+    monkeypatch.setattr(http.client, "HTTPConnection", Mock(return_value=connection))
+    monkeypatch.setattr("psutil.virtual_memory", lambda: Mock(available=1024**3))
+    ask = Assistant(Settings(offline=True)).respond
+    assert "Low memory" in ask("Question").text
+    connection.request.assert_not_called()
+    assert "Hello" in ask("hello").text
+    assert ask("Retry question").text == "Okay."
+
+
+def test_managed_server_startup_failure_stops_waiting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = response({})
+    connection.connect.side_effect = ConnectionRefusedError
+    monkeypatch.setattr(http.client, "HTTPConnection", Mock(return_value=connection))
+    monkeypatch.setattr("psutil.virtual_memory", lambda: Mock(available=2**31))
+    process = Mock()
+    process.poll.return_value = 1
+    monkeypatch.setattr(subprocess, "Popen", Mock(return_value=process))
+    monkeypatch.setattr(ollama.time, "sleep", lambda _: pytest.fail("waiting"))
+    assert "stopped" in Assistant(Settings(offline=True)).respond("test").text
+    connection.request.assert_not_called()
+    process.terminate.assert_not_called()
+
+
+@pytest.mark.parametrize("flag", ["--wake", "--voice"])
+def test_offline_speech_never_uses_cloud(
+    flag: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setattr("laddu.main.WakeListener", Mock())
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    monkeypatch.setattr(session, "check_setup", Mock())
+    monkeypatch.setattr(session, "listen", Mock(side_effect=["What is ice?", "Exit."]))
+    speak = Mock()
+    monkeypatch.setattr(session, "speak", speak)
+    connection = response({"done": True, "message": {"content": "Frozen water."}})
+    local = Mock(return_value=connection)
+    monkeypatch.setattr(http.client, "HTTPConnection", local)
+    assert main(["--offline", flag]) == 0
+    local.assert_called_once_with("127.0.0.1", 11434, timeout=45)
+    speak.assert_any_call("Frozen water.")
