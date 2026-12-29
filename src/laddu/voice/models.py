@@ -98,7 +98,7 @@ def install(*, wake: bool = False) -> None:
         raise ValueError("Incomplete models. Move .models aside and retry setup.")
 
 
-if __name__ == "__main__":
+def main(args: list[str] | None = None) -> None:
     import argparse
     from http.client import HTTPException
     from tarfile import TarError
@@ -106,7 +106,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wake", action="store_true", help="also install KWS and VAD")
     try:
-        install(wake=parser.parse_args().wake)
+        install(wake=parser.parse_args(args).wake)
     except (HTTPException, OSError, TarError, ValueError) as error:
         raise SystemExit(f"Speech model setup failed. {error}") from None
     print("Speech models installed in .models/")
+
+
+if __name__ == "__main__":
+    main()

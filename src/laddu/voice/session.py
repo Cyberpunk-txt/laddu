@@ -24,6 +24,8 @@ def check_setup() -> None:
     ):
         raise VoiceError("Install speech dependencies with 'uv sync --extra voice'.")
     if not models_ready():
+        if getattr(sys, "frozen", False):
+            raise VoiceError("Install local models with 'laddu --install-voice'.")
         raise VoiceError(
             "Run 'uv run python -m laddu.voice.models' in the project root."
         )

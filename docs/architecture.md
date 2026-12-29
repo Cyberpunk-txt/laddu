@@ -28,6 +28,7 @@ startup side effects.
 
 | Module | Responsibility |
 | --- | --- |
+| `standalone.py` | Start a frozen application, route fixed worker commands, install optional assets on request and run offline checks. |
 | `core/config.py` | Validate immutable settings with Pydantic. Explicit options override environment variables, then UTF-8 .env values and defaults. Import python-dotenv only when the file exists. |
 | `core/memory.py` | Resolve the per-user SQLite path, enforce file permissions and apply parameterized changes inside short transactions. |
 | `skills/memory.py` | Parse local memory commands, bound input, maintain name and reply style, and check confirmation before changing existing data. |
@@ -42,6 +43,7 @@ startup side effects.
 | `browser/worker.py` | Own Playwright, the temporary Chromium session, request filtering and tab selection. |
 | `platforms/base.py` | Map OS names, choose the filesystem root and handle absent or unsupported battery sensors. |
 | `platforms/desktop.py` | Select the host adapter on demand and share volume and brightness limits. |
+| `platforms/launch.py` | Keep packaged Qt and library search paths out of external desktop applications and Ollama. |
 | `platforms/linux_desktop.py` | Select Linux utilities, check lock state and run fixed actions. |
 | `platforms/windows_desktop.py` | Check the Windows session, resolve system apps and known folders, and dispatch media or lock requests. |
 | `platforms/windows_devices.py` | Run one Windows Core Audio or WMI operation, then release COM resources. |
@@ -333,7 +335,39 @@ process can leave NumPy and Whisper in the short-lived voice workers.
    over stdin. Replies follow the existing router and playback path. Only
    after playback completes does the next listening cycle begin.
 
+## Packaging
+
+`tools/release.py` builds a source distribution with the locked environment,
+tests and build tools, then a platform-independent Python wheel. Its mandatory
+runtime dependencies stay small. The optional packaging group adds PyInstaller
+to the build environment. Each [native build](https://pyinstaller.org/en/stable/usage.html#supporting-multiple-operating-systems)
+uses a console executable with a separate library directory. This avoids
+extracting hundreds of megabytes at every CLI or worker launch. The bootloader
+initializes QtCore. The window, speech engines and Playwright load on demand.
+The wheel and native build include the
+SVG and keyword list. The standalone archive includes the Playwright driver.
+Models and Chromium stay separate.
+
+The frozen entry point uses the executable's directory for settings and
+optional assets, independent of the caller's working directory. A fixed
+dispatcher handles the existing isolated audio, browser and Windows device
+subprocesses. It accepts no arbitrary Python module or source argument.
+External launches [restore host library lookup](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#launching-external-programs-from-the-frozen-application).
+The browser driver receives a restricted environment and a fixed browser cache.
+
+The build checks archive paths, installs the wheel into a disposable core
+environment and smoke-tests an extracted native archive with temporary memory.
+Only successful checks produce a candidate directory. Review the
+[release checklist](release.md) for additional native and distribution checks.
+
 ## Resource use
+
+### Release dependency checks
+
+Dry runs of the locked environment with all extras, development and packaging
+tools found binary packages for all 40 dependencies on Windows x64 and
+36 on macOS 14 Apple Silicon. Intel Mac resolution required allowing a
+source build of pywhispercpp. Native builds remain unverified on these hosts.
 
 ### macOS verification
 

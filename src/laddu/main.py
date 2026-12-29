@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from pydantic import ValidationError
 
+from laddu import __version__
 from laddu.core.assistant import Assistant
 from laddu.core.config import Settings
 from laddu.utils.logger import configure_logging
@@ -103,6 +104,13 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
     parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
+    parser.add_argument("--version", action="version", version=f"Laddu {__version__}")
+    if getattr(sys, "frozen", False):
+        parser.epilog = (
+            "Standalone commands (run separately): --check, "
+            "--install-voice (includes wake), --install-browser (Chromium). "
+            "Only the install commands download additional components."
+        )
     parser.add_argument(
         "--offline",
         action="store_true",

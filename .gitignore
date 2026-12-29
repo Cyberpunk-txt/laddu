@@ -13,6 +13,7 @@ dist/
 !.env.example
 
 .models/
+.browsers/
 
 # Local SQLite memory and transient journal files
 *.sqlite3*

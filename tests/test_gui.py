@@ -444,3 +444,15 @@ def test_macos_mic_denied(audio: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
     widget.audio.process.finished.emit(1, QProcess.NormalExit)
     assert "Privacy & Security > Microphone" in widget.status.text()
     assert not widget.wake.isChecked() and not widget.audio.action
+
+
+def test_packaged_voice_setup_hint(
+    monkeypatch: pytest.MonkeyPatch, audio: Mock
+) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    unavailable = session.VoiceError("Install with 'laddu --install-voice'.")
+    monkeypatch.setattr(session, "check_setup", Mock(side_effect=unavailable))
+    widget = show()
+    widget.mic.click()
+    assert "laddu --install-voice" in widget.status.text()
+    audio.start.assert_not_called()

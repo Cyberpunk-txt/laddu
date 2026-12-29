@@ -1,5 +1,6 @@
 """Foreground wake detection and single-command capture at 16 kHz."""
 
+import sys
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,8 @@ class WakeListener:
         if " ".join(phrase.casefold().split()) != "hey laddu":
             raise WakeError("The bundled keywords require WAKE_WORD=Hey Laddu.")
         if not wake_models_ready() or not KEYWORDS.is_file():
+            if getattr(sys, "frozen", False):
+                raise WakeError("Install wake models with 'laddu --install-voice'.")
             raise WakeError(
                 "Run 'uv run --extra voice python -m laddu.voice.models --wake'."
             )

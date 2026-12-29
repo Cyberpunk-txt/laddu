@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from laddu.llm import ModelError
 from laddu.platforms.base import inference_threads
+from laddu.platforms.launch import external_environment, system_libraries
 
 if TYPE_CHECKING:
     from http.client import HTTPConnection
@@ -37,14 +38,13 @@ def _server() -> Iterator[subprocess.Popen[bytes]]:
             "Low memory. Free up RAM before starting Qwen. Local commands still work."
         )
     env = {
-        **os.environ,
+        **external_environment(),
         "OLLAMA_HOST": f"{HOST}:{PORT}",
         "OLLAMA_NO_CLOUD": "1",
         "OLLAMA_NOPRUNE": "1",
         "OLLAMA_NUM_PARALLEL": "1",
         "OLLAMA_MAX_LOADED_MODELS": "1",
     }
-    env = {k: v for k, v in env.items() if k.upper() != "OPENAI_API_KEY"}
     try:
         executable = "ollama"
         if os.name == "nt":
@@ -55,14 +55,15 @@ def _server() -> Iterator[subprocess.Popen[bytes]]:
             from laddu.platforms.macos_runtime import ollama_executable
 
             executable = ollama_executable()
-        process = subprocess.Popen(
-            [executable, "serve"],
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-        )
+        with system_libraries():
+            process = subprocess.Popen(
+                [executable, "serve"],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+            )
     except OSError:
         raise ModelError(
             "Could not start Ollama. Check the local installation."

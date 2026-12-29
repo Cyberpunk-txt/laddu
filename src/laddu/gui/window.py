@@ -110,9 +110,11 @@ class Window(View):
     def _voice_ready(self) -> bool:
         try:
             session.check_setup()
-        except session.VoiceError:
+        except session.VoiceError as error:
             self._voice_error(
-                "Voice needs the gui and voice extras plus local speech models. "
+                str(error)
+                if getattr(sys, "frozen", False)
+                else "Voice needs the gui and voice extras plus local speech models. "
                 "See the voice setup in README.md."
             )
             return False

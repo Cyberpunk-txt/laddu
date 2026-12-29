@@ -4,6 +4,10 @@ Laddu is a local-first personal assistant for Python 3.12. Built-in commands
 work offline by keyboard or voice. For general questions, choose local Qwen
 through Ollama or opt in to the OpenAI API. Text mode needs no speech models.
 
+**Local release candidate.** If you have an extracted Laddu archive, see the
+[standalone guide](docs/release.md) for startup, optional downloads, native
+checks and checksum verification. No public release has been published.
+
 ## Run
 
 From the project root with [uv](https://docs.astral.sh/uv/) installed, run
@@ -527,6 +531,22 @@ GUI tests use Qt's offscreen platform and skip when the GUI extra is absent.
 Browser tests simulate the worker by default. The opt-in test above requires
 Playwright and Chromium. It uses offline fixture pages in a headless browser.
 No test uses physical audio devices. pytest and Ruff are development tools.
+
+### Prepare a local release
+
+Use Python 3.12 and uv 0.13 from a clean checkout on the target OS.
+PyInstaller is isolated in the optional `package` group.
+
+```bash
+uv sync --locked --all-extras --group package
+uv run --no-sync python tools/release.py
+```
+
+This produces a wheel, a source distribution, a native archive and
+`SHA256SUMS` under `dist/`. A temporary environment tests the wheel.
+The build also unpacks and tests the native archive. Follow the
+[release checklist](docs/release.md#build-and-verify-from-source) for
+the full suite and the separate Linux, Windows and macOS builds.
 
 ### Repeat the benchmarks
 

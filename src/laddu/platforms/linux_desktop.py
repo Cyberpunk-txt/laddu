@@ -8,6 +8,7 @@ from pathlib import Path
 
 from laddu.platforms.base import DesktopError
 from laddu.platforms.desktop import validate_level
+from laddu.platforms.launch import external_environment
 
 _PATH = "/usr/local/bin:/usr/bin:/bin"
 _SINK = "@DEFAULT_AUDIO_SINK@"
@@ -31,7 +32,7 @@ _APPS = {
 
 
 def _environment() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k.upper() != "OPENAI_API_KEY"}
+    env = external_environment()
     env["PATH"] = _PATH
     return env
 

@@ -32,8 +32,7 @@ def speak(text: str) -> None:
     sd.play(samples, samplerate=rate, blocking=True)
 
 
-if __name__ == "__main__":
-    action = sys.argv[1]
+def main(action: str, *args: str) -> None:
     if action == "wake":
         # Keep PCM separate from status notifications and native diagnostics.
         from laddu.voice.wake import WakeListener
@@ -43,7 +42,7 @@ if __name__ == "__main__":
         )
         sys.stdout.buffer.write(audio)
     elif action == "listen":
-        sys.stdout.buffer.write(listen(int(sys.argv[2])).encode())
+        sys.stdout.buffer.write(listen(int(args[0])).encode())
     elif action == "transcribe":
         import numpy as np
 
@@ -57,3 +56,7 @@ if __name__ == "__main__":
         speak(sys.stdin.buffer.read().decode())
     else:
         raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

@@ -25,7 +25,11 @@ _ASSETS = (
 )
 _START_ERROR = (
     "Could not launch sandboxed Chromium. Check the display and install Chromium "
-    "with 'python -m playwright install --no-shell chromium'."
+    + (
+        "with 'laddu --install-browser'."
+        if getattr(sys, "frozen", False)
+        else "with 'python -m playwright install --no-shell chromium'."
+    )
 )
 
 
@@ -228,8 +232,12 @@ async def main() -> None:
                 await browser.close()
 
 
-if __name__ == "__main__":
+def run() -> None:
     try:
         asyncio.run(main())
     except (OSError, Error):
         _reply(_START_ERROR, True)
+
+
+if __name__ == "__main__":
+    run()

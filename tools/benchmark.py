@@ -4,13 +4,14 @@ import argparse
 import os
 import subprocess
 import sys
+from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter, sleep
 
 import psutil
 
-PYTHON = sys.executable
+COMMAND = [sys.executable, "-m", "laddu"]
 
 
 def report(label: str, values: list[float], unit: str = "ms") -> None:
@@ -40,7 +41,7 @@ def cli(runs: int) -> None:
     for i in range(runs):
         start = perf_counter()
         with subprocess.Popen(
-            [PYTHON, "-m", "laddu", "--llm", "off"],
+            [*COMMAND, "--llm", "off"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
         ) as proc:
@@ -74,9 +75,7 @@ def cli(runs: int) -> None:
 def gui(runs: int) -> None:
     ram = []
     for i in range(runs):
-        with subprocess.Popen(
-            [PYTHON, "-m", "laddu", "--gui", "--llm", "off", "--browser"]
-        ) as proc:
+        with subprocess.Popen([*COMMAND, "--gui", "--llm", "off", "--browser"]) as proc:
             try:
                 sleep(1.25)
                 host = psutil.Process(proc.pid)
@@ -88,6 +87,9 @@ def gui(runs: int) -> None:
             finally:
                 proc.terminate()
     report("GUI offscreen idle RSS", ram, "MB")
+
+    if len(COMMAND) == 1:
+        return  # Only measure the external GUI in executable mode.
 
     from PySide6.QtWidgets import QApplication
 
@@ -131,7 +133,7 @@ def qwen(runs: int) -> None:
     times, peaks = [], []
     for _ in range(runs):
         with subprocess.Popen(
-            [PYTHON, "-m", "laddu", "--llm", "ollama", "--no-memory"],
+            [*COMMAND, "--llm", "ollama", "--no-memory"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
         ) as proc:
@@ -166,7 +168,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("cli", "gui", "voice", "qwen"))
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--executable", type=Path, help="benchmark a standalone build")
     args = parser.parse_args()
+    if args.executable:
+        if args.mode == "voice":
+            parser.error("Use the standalone --check for the speech round trip")
+        COMMAND = [str(args.executable.resolve(strict=True))]
     if args.runs < 1:
         parser.error("Use at least one run")
     with TemporaryDirectory() as home:

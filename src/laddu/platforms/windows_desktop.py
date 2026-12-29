@@ -9,6 +9,7 @@ from uuid import UUID
 
 from laddu.platforms.base import DesktopError
 from laddu.platforms.desktop import validate_level
+from laddu.platforms.launch import external_environment, system_libraries
 
 _FOLDERS = {
     "files": "5E6C858F-0E22-4760-9AFE-EA3317B67173",
@@ -134,12 +135,15 @@ def open_target(target: str) -> str:
             argv = [str(_browser())]
         else:
             raise DesktopError("Unsupported application.")
-        subprocess.Popen(
-            argv,
-            cwd=Path.home(),
-            env=_environment(),
-            creationflags=subprocess.CREATE_NEW_CONSOLE if target == "terminal" else 0,
-        )
+        with system_libraries():
+            subprocess.Popen(
+                argv,
+                cwd=Path.home(),
+                env=external_environment(),
+                creationflags=subprocess.CREATE_NEW_CONSOLE
+                if target == "terminal"
+                else 0,
+            )
     except OSError:
         raise DesktopError(f"I couldn't open {target}.") from None
     return f"Opening {target}."
