@@ -197,6 +197,7 @@ def test_private_worker_reused_and_timeout_reaped(
     monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
     monkeypatch.setenv("OPENAI_API_KEY", "private")
     monkeypatch.setenv("CHROMIUM_USER_FLAGS", "private")
+    monkeypatch.setattr(sys, "platform", "linux")
     process = Mock()
     process.poll.return_value = None
     process.stdin = io.BytesIO()

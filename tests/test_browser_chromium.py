@@ -51,6 +51,7 @@ async def offline_worker() -> None:
 def test_real_chromium(monkeypatch: pytest.MonkeyPatch) -> None:
     from laddu.core.assistant import Assistant
     from laddu.core.config import Settings
+    from laddu.platforms.desktop import backend
 
     original = subprocess.Popen
 
@@ -59,7 +60,7 @@ def test_real_chromium(monkeypatch: pytest.MonkeyPatch) -> None:
         return original([sys.executable, str(Path(__file__).resolve())], **kwargs)
 
     monkeypatch.setattr(subprocess, "Popen", launch)
-    monkeypatch.setattr("laddu.platforms.linux_desktop.require_unlocked", lambda: None)
+    monkeypatch.setattr(backend(), "require_unlocked", lambda: None)
     monkeypatch.setenv("OPENAI_API_KEY", "test-only")
     app = Assistant(Settings(llm_provider="off"), browser_enabled=True)
     session = app.browser.session

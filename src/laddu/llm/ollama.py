@@ -45,8 +45,14 @@ def _server() -> Iterator[subprocess.Popen[bytes]]:
     }
     env = {k: v for k, v in env.items() if k.upper() != "OPENAI_API_KEY"}
     try:
+        executable = "ollama"
+        if os.name == "nt":
+            from laddu.platforms.windows_runtime import ollama_executable
+
+            executable = ollama_executable()
         process = subprocess.Popen(
-            ["ollama", "serve"],
+            [executable, "serve"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

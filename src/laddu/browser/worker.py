@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from playwright.async_api import BrowserContext, Error, Page, Route, async_playwright
 
 from laddu.browser import MAX_TABS, SITES, Request
-from laddu.platforms.linux_desktop import chromium_executable
+from laddu.platforms.desktop import backend
 
 _HOSTS = {urlsplit(url).hostname for url in SITES.values()}
 _ASSETS = (
@@ -25,7 +25,7 @@ _ASSETS = (
 )
 _START_ERROR = (
     "Could not launch sandboxed Chromium. Check the display and install Chromium "
-    "with '.venv/bin/python -m playwright install --no-shell chromium'."
+    "with 'python -m playwright install --no-shell chromium'."
 )
 
 
@@ -162,9 +162,15 @@ def _reply(message: str, done: bool) -> None:
 async def serve(tabs: Tabs) -> None:
     """Keep dispatching page events while blocked on the next command."""
     reader = asyncio.StreamReader(limit=4096)
-    transport, _ = await asyncio.get_running_loop().connect_read_pipe(
-        lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
-    )
+    transport = None
+    if sys.platform == "win32":
+        from laddu.platforms.windows_runtime import feed_pipe
+
+        feed_pipe(sys.stdin.fileno(), reader)
+    else:
+        transport, _ = await asyncio.get_running_loop().connect_read_pipe(
+            lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
+        )
     stopped = asyncio.create_task(tabs.stop.wait())
     try:
         while not tabs.stop.is_set():
@@ -186,18 +192,22 @@ async def serve(tabs: Tabs) -> None:
             _reply(message, tabs.stop.is_set())
     finally:
         stopped.cancel()
-        transport.close()
+        if transport is not None:
+            transport.close()
 
 
 async def main() -> None:
     with TemporaryDirectory(prefix="laddu-browser-") as home:
+        env = {**os.environ, "HOME": home}
+        if sys.platform == "win32":
+            env.update(USERPROFILE=home, APPDATA=home, LOCALAPPDATA=home)
         async with async_playwright() as api:
             browser = await api.chromium.launch(
-                executable_path=chromium_executable(),
+                executable_path=backend().chromium_executable(),
                 headless=False,
                 chromium_sandbox=True,
                 timeout=8000,
-                env={**os.environ, "HOME": home},
+                env=env,
             )
             try:
                 context = await browser.new_context(

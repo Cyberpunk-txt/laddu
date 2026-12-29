@@ -45,6 +45,7 @@ def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
             timeout=timeout,
             check=True,
             env=worker_environment(),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired:
         raise VoiceError(

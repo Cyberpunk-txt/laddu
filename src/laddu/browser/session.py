@@ -9,6 +9,10 @@ from laddu.browser import Request
 
 def _environment() -> dict[str, str]:
     """Pass display settings without provider keys, debug flags or shell overrides."""
+    if sys.platform == "win32":
+        from laddu.platforms.windows_runtime import browser_environment
+
+        return browser_environment()
     allowed = (
         "HOME",
         "LANG",
@@ -38,7 +42,6 @@ class BrowserSession:
     def perform(self, request: Request) -> str:
         import json
         from importlib.util import find_spec
-        from select import select
 
         if request.action == "quit":
             self.close()
@@ -56,7 +59,8 @@ class BrowserSession:
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
-                    start_new_session=True,
+                    start_new_session=sys.platform != "win32",
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             except OSError:
                 return "Could not start the browser worker."
@@ -67,10 +71,18 @@ class BrowserSession:
             payload = json.dumps([request.action, request.site, request.query])
             process.stdin.write(payload.encode() + b"\n")
             process.stdin.flush()
-            if not select([process.stdout], [], [], 22)[0]:
+            if sys.platform == "win32":
+                from laddu.platforms.windows_runtime import read_reply
+
+                line = read_reply(process.stdout, 22)
+            else:
+                from select import select
+
+                ready = select([process.stdout], [], [], 22)[0]
+                line = process.stdout.readline(1024) if ready else None
+            if line is None:
                 self.close()
                 return "Browser timed out. The Laddu browser was stopped."
-            line = process.stdout.readline(1024)
             message, done = json.loads(line)
             if done:
                 self.close()

@@ -382,3 +382,25 @@ def test_offline_gui_and_reused_icons(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "offline" in widget.chat.toPlainText()
     enter(widget, "hello")
     assert "Hello," in widget.chat.toPlainText()
+
+
+def test_windows_voice_and_desktop_reply(
+    audio: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from laddu.platforms import windows_desktop
+
+    monkeypatch.setattr(base, "os_name", lambda: "Windows")
+    monkeypatch.setattr(windows_desktop, "_unlocked", Mock(return_value=True))
+    device = Mock(return_value="")
+    monkeypatch.setattr(windows_desktop, "_device", device)
+    widget = show(desktop_enabled=True)
+    widget.sound.click()
+    widget.mic.click()
+    audio.readAllStandardOutput.return_value = b"Set the volume to 35 percent."
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    wait_for(lambda: widget.task is None)
+    device.assert_called_once_with("volume", "35")
+    assert widget.audio.action == "speak"
+    audio.write.assert_called_once_with(b"Volume set to 35 percent.")
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    assert not widget.audio.action

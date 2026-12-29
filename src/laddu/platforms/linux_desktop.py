@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from laddu.platforms.base import DesktopError
+from laddu.platforms.desktop import validate_level
 
 _PATH = "/usr/local/bin:/usr/bin:/bin"
 _SINK = "@DEFAULT_AUDIO_SINK@"
@@ -27,7 +28,6 @@ _APPS = {
     ),
     "browser": ("firefox", "chromium", "google-chrome"),
 }
-_MINIMUM = {"volume": 0, "brightness": 5}
 
 
 def _environment() -> dict[str, str]:
@@ -112,7 +112,7 @@ def open_target(target: str) -> str:
     return f"Opening {target}."
 
 
-def _level(control: str) -> tuple[int, bool]:
+def level(control: str) -> tuple[int, bool]:
     if control == "volume":
         output = _run("wpctl", "get-volume", _SINK)
         match = re.fullmatch(r"Volume: ([0-9]{1,2}(?:\.[0-9]+)?)( \[MUTED\])?", output)
@@ -128,24 +128,8 @@ def _level(control: str) -> tuple[int, bool]:
     raise DesktopError(f"I couldn't read the current {control}.")
 
 
-def read_level(control: str) -> str:
-    value, muted = _level(control)
-    return f"{control.capitalize()} is {value} percent{' and muted' if muted else ''}."
-
-
-def adjust(control: str, up: bool) -> str:
-    """Keep the same safety limits for relative and absolute changes."""
-    current, _ = _level(control)
-    value = min(100, max(_MINIMUM[control], current + (5 if up else -5)))
-    if (up and value <= current) or (not up and value >= current):
-        return f"{control.capitalize()} is already at the limit."
-    return set_level(control, value)
-
-
 def set_level(control: str, value: int) -> str:
-    minimum = _MINIMUM[control]
-    if not minimum <= value <= 100:
-        raise DesktopError(f"Choose a {control} between {minimum} and 100 percent.")
+    validate_level(control, value)
     require_unlocked()
     if control == "volume":
         _run("wpctl", "set-volume", "-l", "1.0", _SINK, f"{value}%")

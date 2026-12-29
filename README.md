@@ -18,6 +18,47 @@ use `uv run --offline python -m laddu` to prevent uv from accessing the network.
 On Linux, `.venv/bin/python -m laddu` also runs the installed app directly and
 saves the memory used by the uv launcher.
 
+## Windows setup
+
+Target systems are Windows 10 and 11 x64 with Python 3.12. Use PowerShell
+from the project root as a regular user. The first sync needs internet access.
+For keyboard input with local desktop controls, run
+
+```powershell
+uv sync --locked
+.\.venv\Scripts\python.exe -m laddu --offline --llm off --desktop
+```
+
+For the GUI, speech and wake word, install the optional packages and
+download the speech models once. The last command works offline without
+an Ollama installation.
+
+```powershell
+uv sync --locked --extra gui --extra voice
+.\.venv\Scripts\python.exe -m laddu.voice.models --wake
+.\.venv\Scripts\python.exe -m laddu --gui --desktop --offline --llm off --wake
+```
+
+Allow desktop microphone access in Windows settings for voice input.
+Omit `--wake` for lower idle memory and use the microphone button on demand.
+For local AI, install [Ollama](https://ollama.com/download/windows), start it,
+run `ollama pull qwen2.5:1.5b` once while connected, then omit `--llm off`.
+Laddu can start a temporary server from the standard per-user or Program
+Files installation. Start Ollama yourself for a custom installation path.
+
+For online browser automation, install Playwright's Chromium separately.
+This example enables browser controls and leaves cloud AI off.
+
+```powershell
+uv sync --locked --all-extras
+.\.venv\Scripts\python.exe -m playwright install --no-shell chromium
+.\.venv\Scripts\python.exe -m laddu --gui --desktop --browser --llm off
+```
+
+Windows uses the [same command phrases](#desktop-controls) as Linux.
+The [Windows verification checklist](docs/architecture.md#windows-verification)
+covers native tests and device limitations.
+
 ## Offline mode on an 8 GB machine
 
 Use Laddu's `--offline` flag after installing the packages and models you need.
@@ -70,7 +111,7 @@ models off, unknown commands return a help hint. Laddu has no shell command hand
 For keyboard input alone, run `uv run --extra gui python -m laddu --gui`.
 The GUI uses PySide6 Essentials. The CLI remains the default and never loads Qt.
 
-For **voice and Linux desktop controls**, run the following from the project root.
+For **voice and desktop controls on Linux**, run the following from the project root.
 The model setup command is only needed if you have not already installed the
 speech and wake models. It requires internet access for missing downloads.
 
@@ -131,8 +172,10 @@ Anyone near an active microphone can request a detail. Stop listening in
 shared spaces. Text already displayed can remain in the terminal or chat.
 
 SQLite uses `$XDG_DATA_HOME/laddu/memory.sqlite3` or
-`~/.local/share/laddu/memory.sqlite3` on Linux. The file is created on the
-first save with owner-only permissions. **The database is unencrypted.**
+`~/.local/share/laddu/memory.sqlite3` on Linux with owner-only permissions.
+On Windows the file is `%LOCALAPPDATA%\Laddu\memory.sqlite3` and inherits
+the profile's access permissions. It is created on the first save.
+**The database is unencrypted.**
 Keep credentials, payment details and sensitive information out of Laddu.
 Some common credential patterns are rejected, but this check is incomplete.
 The limit is 32 details, with up to 40 characters per label, 160 per value
@@ -148,11 +191,12 @@ and answer from this session. Only one exchange is held for follow-ups.
 Managing saved details also resets this context. Use `clear context`,
 **Clear chat** or exit to discard it directly.
 
-## Linux desktop controls
+## Desktop controls
 
 Add `--desktop` for one session. Controls are off by default. The following
 commands keep questions offline too. For voice, complete the corresponding
-model setup below first.
+model setup below first. These examples use Linux. See
+[Windows setup](#windows-setup) for PowerShell commands.
 
 ```bash
 uv run --offline python -m laddu --desktop --llm off
@@ -177,7 +221,15 @@ To lock, give `confirm lock` as your **next command within 30 seconds**.
 In wake mode say “Hey Laddu” again first. Say `cancel` to dismiss the request.
 Any other command also clears it. Check that your desktop actually locks.
 
-Laddu uses installed Linux utilities on demand. Volume needs WirePlumber
+**Windows.** Calculator opens with `open calculator`. The terminal command opens
+Command Prompt with AutoRun disabled. File Explorer uses Windows' configured
+folders. The ordinary browser launcher checks Program Files for Edge, Chrome
+or Firefox. Volume controls affect the default playback device. Brightness
+requires a single active WMI backlight. Some external monitors lack one.
+Media commands depend on the player. Unverified or locked sessions block
+changes. Browser launching is disabled in offline mode.
+
+**Linux.** Laddu uses installed utilities on demand. Volume needs WirePlumber
 (`wpctl`), and display brightness needs `brightnessctl` and a writable backlight.
 Folders use `xdg-open`. Omarchy uses its own shell for lock state, screen locking
 and media. Other desktops need a working `loginctl` session and `playerctl` for media.
@@ -189,9 +241,10 @@ accepts no arbitrary paths, URLs, program arguments, shutdown or deletion
 commands. The wake word cannot identify the speaker. Use voice controls only
 in a trusted room and stop listening when you leave.
 
-## Browser controls on Linux
+## Browser controls
 
-Use `--browser` for a temporary Chromium session. It works independently of
+Use `--browser` for a temporary Chromium session on Linux or Windows.
+It works independently of
 `--desktop` and uses the same unlocked desktop check. With both flags,
 `open browser` opens a new Laddu tab. With only `--desktop`, it still launches
 your ordinary browser.
@@ -205,9 +258,10 @@ uv sync --all-extras
 .venv/bin/python -m laddu --gui --browser --desktop --wake --llm off
 ```
 
-Laddu uses installed Chromium when available. If it is missing, run
+On Linux, Laddu uses installed Chromium when available. If it is missing, run
 `.venv/bin/python -m playwright install --no-shell chromium` once with internet
-access. A working display and Chromium sandbox are required.
+access. On Windows use [Playwright's Chromium](#windows-setup).
+A working display and Chromium sandbox are required.
 
 Click the **globe** in the window, type a command or say “Hey Laddu”, pause
 and give a command. The menu drafts searches for you to finish and submit.
@@ -401,7 +455,8 @@ uv run ruff format --check .
 
 Use `uv run ruff format .` to apply formatting. The lockfile pins dependencies.
 Runtime dependencies are psutil for system readings and Pydantic with
-python-dotenv for configuration. Memory uses Python's built-in SQLite
+python-dotenv for configuration. Windows also installs pycaw and comtypes
+for on-demand audio and brightness controls. Memory uses Python's built-in SQLite
 support. Tests use a temporary data directory. The voice extra uses pywhispercpp,
 Sherpa-ONNX and its matching core library, NumPy and sounddevice. The voice
 tests include a real in-memory speech round trip when both models are present.

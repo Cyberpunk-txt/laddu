@@ -1,8 +1,8 @@
 # Development roadmap
 
 The CLI and PySide6 window support keyboard input, voice, wake detection,
-optional question providers, local SQLite memory and opt-in Linux desktop
-and browser controls.
+optional question providers, local SQLite memory and opt-in desktop and
+browser controls on Linux and Windows.
 Later milestones have no fixed timeline.
 
 | Milestone | Objective | Status |
@@ -16,8 +16,8 @@ Later milestones have no fixed timeline.
 | 7 | Memory and personalization | Implemented |
 | 8 | Browser automation | Implemented |
 | 9 | Offline AI and performance optimization | Implemented |
-| 10 | Windows support | Next |
-| 11 | macOS support | Planned |
+| 10 | Windows support | Implemented, native verification pending |
+| 11 | macOS support | Next |
 | 12 | Testing, packaging and release | Planned |
 
 Only explicit memory commands persist user details. Chat and follow-up

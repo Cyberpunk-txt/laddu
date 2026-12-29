@@ -171,6 +171,10 @@ if __name__ == "__main__":
         parser.error("Use at least one run")
     with TemporaryDirectory() as home:
         os.environ.update(
-            XDG_DATA_HOME=home, QT_QPA_PLATFORM="offscreen", OPENBLAS_NUM_THREADS="1"
+            XDG_DATA_HOME=home,
+            QT_QPA_PLATFORM="offscreen",
+            OPENBLAS_NUM_THREADS="1",
         )
+        if args.mode != "qwen":
+            os.environ["LOCALAPPDATA"] = home
         {"cli": cli, "voice": voice, "qwen": qwen, "gui": gui}[args.mode](args.runs)

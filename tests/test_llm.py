@@ -21,6 +21,9 @@ from laddu.voice import session
 @pytest.fixture(autouse=True)
 def isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "laddu.platforms.windows_runtime.ollama_executable", lambda: "ollama"
+    )
     for field in Settings.model_fields:
         monkeypatch.delenv(field, raising=False)
         monkeypatch.delenv(field.upper(), raising=False)

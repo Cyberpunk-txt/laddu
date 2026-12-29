@@ -8,7 +8,7 @@ from time import monotonic
 from laddu.browser import SEARCHES, SITES, Request
 from laddu.browser.session import BrowserSession
 from laddu.core.command_router import MAX_COMMAND_LENGTH, SENSITIVE, Command, normalize
-from laddu.platforms import base, linux_desktop
+from laddu.platforms import base, desktop
 
 _DISABLED = "Browser automation is off. Start Laddu with --browser to enable it."
 _OFFLINE = "Browser commands are unavailable in offline mode."
@@ -119,8 +119,8 @@ class BrowserSkill:
             return None
         if not self.enabled:
             return _message(_DISABLED)
-        if base.os_name() != "Linux":
-            return _message("Browser automation currently requires Linux.")
+        if base.os_name() not in desktop.SUPPORTED:
+            return _message("Browser automation requires Linux or Windows.")
         if request.action in ("close", "quit"):
             if not self.session.running:
                 return _message("No Laddu browser is open.")
@@ -143,5 +143,5 @@ class BrowserSkill:
             "new",
         ):
             return "No Laddu browser is open."
-        linux_desktop.require_unlocked()
+        desktop.backend().require_unlocked()
         return self.session.perform(request)

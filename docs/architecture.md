@@ -41,7 +41,11 @@ startup side effects.
 | `browser/session.py` | Start one optional worker on demand, bound waits for replies and release the worker on exit. |
 | `browser/worker.py` | Own Playwright, the temporary Chromium session, request filtering and tab selection. |
 | `platforms/base.py` | Map OS names, choose the filesystem root and handle absent or unsupported battery sensors. |
-| `platforms/linux_desktop.py` | Select Linux utilities, validate levels, check lock state and run fixed actions. |
+| `platforms/desktop.py` | Select the host adapter on demand and share volume and brightness limits. |
+| `platforms/linux_desktop.py` | Select Linux utilities, check lock state and run fixed actions. |
+| `platforms/windows_desktop.py` | Check the Windows session, resolve system apps and known folders, and dispatch media or lock requests. |
+| `platforms/windows_devices.py` | Run one Windows Core Audio or WMI operation, then release COM resources. |
+| `platforms/windows_runtime.py` | Resolve local data and Ollama paths, filter the browser environment and handle Windows pipes. |
 | `gui/window.py` | Coordinate keyboard, microphone, wake, playback, errors and closing. |
 | `gui/view.py` | Build the Qt Widgets layout and display a bounded plain-text transcript. |
 | `gui/art.py`, `gui/laddu.svg` | Supply local icons and the home screen illustration. |
@@ -108,13 +112,15 @@ there so skills remain independent of terminal input. Keep host-specific logic i
 `platforms/`. Test the response, aliases and relevant failure cases. Help updates
 automatically. Never treat an input phrase as executable code.
 
-## Linux desktop actions
+## Desktop actions
 
 Both interfaces enable controls with `--desktop` for the current process. Keyboard and
 voice input use the same `DesktopSkill`. It matches complete, printable phrases
 and converts numeric arguments to integers. It reserves common action prefixes
 such as `open` and `run` so malformed requests get a local diagnostic. This is
 a limited vocabulary. Unrecognized input still follows the LLM setting.
+
+### Linux
 
 The platform module searches fixed system directories, uses argument lists
 without a shell and removes the OpenAI key from child environments. Short
@@ -130,10 +136,38 @@ Read-only queries and normal question answering remain available. Lock requests
 use a single-use 30-second monotonic deadline. A successful request ends the
 session, including wake listening. No desktop poller or background worker runs.
 
+### Windows
+
+The adapter targets Windows 10 and 11 x64. Before mutations it requires an
+active, unlocked session reported by [Windows session information](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfoex_level1_w).
+An unavailable, truncated or unfamiliar result blocks the command. Screen
+locking has the same expiring confirmation as Linux and calls
+`LockWorkStation` only on confirmation.
+
+Executables come from the Windows system directory, Windows directory or
+fixed browser locations under Program Files. File Explorer accepts only the
+selected [known folder](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid).
+UNC paths are rejected. The terminal receives only the argument to disable
+AutoRun. Media commands use discrete [WM_APPCOMMAND messages](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-appcommand)
+with a 1.5-second delivery timeout. Delivery does not confirm playback.
+
+Volume and brightness each run in a short-lived Python process with a
+five-second timeout and a second lock check before writes. This keeps COM
+initialization off the GUI threads. [pycaw](https://github.com/AndreMiras/pycaw)
+accesses the default audio endpoint. [comtypes](https://comtypes.readthedocs.io/en/stable/client.html)
+accesses the local WMI backlight and its [brightness method](https://learn.microsoft.com/en-us/windows/win32/wmicoreprov/wmisetbrightness-method-in-class-wmimonitorbrightnessmethods).
+Both packages are Windows-only dependencies. No persistent helper or
+administrator permission is required.
+
+SQLite uses the user's Local AppData directory on Windows and rejects
+reparse points on the Laddu folder and database. Protection relies on the
+existing local profile permissions. Temporary Ollama launches use an
+absolute path to avoid searching the current directory for executables.
+
 ## Browser automation
 
 The CLI, GUI menu and voice transcripts use the same browser skill. Only
-`--browser` enables it. The skill checks Linux lock state immediately before
+`--browser` enables it. The skill checks desktop lock state immediately before
 each action. A close request also requires a matching next turn within 30
 seconds. Search terms are encoded as one query parameter on a fixed HTTPS
 endpoint. Browser requests never include saved facts or model output.
@@ -145,6 +179,11 @@ keys. JSON requests and replies use private pipes. The parent waits up to 22
 seconds for a reply, then stops the worker without replaying the command.
 The worker listens for browser closure while idle. Closing the last tab,
 disconnecting Chromium or exiting Laddu ends the session.
+
+Windows uses Playwright's installed Chromium. A blocking reader thread feeds
+the worker's asynchronous event loop. A short-lived thread in the parent
+waits for each Windows pipe reply under the same deadline as Linux. These
+threads only exist during browser use. Linux keeps its original pipe handling.
 
 The worker launches sandboxed Chromium with a temporary home and a
 nonpersistent context. It blocks service workers, declines downloads and
@@ -257,6 +296,47 @@ process can leave NumPy and Whisper in the short-lived voice workers.
    after playback completes does the next listening cycle begin.
 
 ## Resource use
+
+### Windows verification
+
+On Linux, dependency resolution found binary packages for all 34 locked
+dependencies for Windows x64 and Python 3.12, including all extras and
+developer tools. Simulations covered Windows desktop controls, voice through
+the GUI, locked sessions, offline restrictions and device failures.
+Anonymous pipe tests used real pipes on Linux.
+
+Linux smoke measurements after adding the adapter showed 32.9 MB median
+CLI idle RSS and 208 ms median startup over five runs. Offscreen GUI idle RSS
+was 88.7 MB over three runs. Both sampled 0.0% idle CPU over three seconds.
+The slowest of 25 built-in commands took 101 ms. These numbers exclude active
+speech, models and browser processes.
+
+Native Windows behavior and performance still need verification. After
+[Windows setup](../README.md#windows-setup), use PowerShell in the project
+root with all extras and Chromium installed.
+
+```powershell
+$env:LADDU_TEST_CHROMIUM = "1"
+.\.venv\Scripts\python.exe -m pytest -q -rs
+Remove-Item Env:LADDU_TEST_CHROMIUM
+.\.venv\Scripts\python.exe tools\benchmark.py cli
+.\.venv\Scripts\python.exe tools\benchmark.py gui --runs 3
+.\.venv\Scripts\python.exe tools\benchmark.py voice --runs 3
+.\.venv\Scripts\python.exe tools\benchmark.py qwen --runs 3
+```
+
+The native smoke test reads system paths and session information without
+changing settings. Verify real hardware separately with the following checks.
+
+1. Run offline with the window and local desktop controls. Check voice input,
+   speech playback, wake detection, SQLite recall after restart and Qwen.
+2. Try opening Calculator and Documents. Read volume and brightness. Test
+   small level changes on a supported device and restore the starting levels.
+   Check media controls with a player running.
+3. Cancel a lock request and check the window stays open. Only test a
+   confirmed lock when ready to sign back in.
+4. In a separate session with browser controls enabled, open two blank tabs,
+   switch tabs and confirm closing. Verify the ordinary browser stays open.
 
 ### Milestone 9 comparison
 

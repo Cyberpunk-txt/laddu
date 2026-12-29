@@ -14,6 +14,10 @@ class MemoryUnavailable(Exception):
 
 
 def database_path() -> Path:
+    if os.name == "nt":
+        from laddu.platforms.windows_runtime import local_data
+
+        return local_data() / "Laddu" / "memory.sqlite3"
     root = Path(os.environ.get("XDG_DATA_HOME", ""))
     if not root.is_absolute():
         root = Path.home() / ".local" / "share"
@@ -22,6 +26,8 @@ def database_path() -> Path:
 
 def _check_private(path: Path, *, directory: bool) -> None:
     info = path.lstat()
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError
     kind = stat.S_ISDIR if directory else stat.S_ISREG
     if not kind(info.st_mode) or (not directory and info.st_nlink != 1):
         raise OSError

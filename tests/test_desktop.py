@@ -19,7 +19,7 @@ from laddu.voice import session
 def tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     """Simulate an unlocked Omarchy desktop and fixed system executables."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("OMARCHY_PATH", "/usr/share/omarchy")
     monkeypatch.setenv("OPENAI_API_KEY", "private")
     monkeypatch.setenv("PATH", str(tmp_path))
@@ -50,10 +50,10 @@ def test_opt_in_required(tools: Mock) -> None:
     assert not tools.mock_calls
 
 
-def test_non_linux(
+def test_unsupported_os(
     assistant: Assistant, monkeypatch: pytest.MonkeyPatch, tools: Mock
 ) -> None:
-    monkeypatch.setattr(base, "os_name", lambda: "Windows")
+    monkeypatch.setattr(base, "os_name", lambda: "macOS")
     assert "require Linux" in assistant.respond("open browser").text
     assert not tools.mock_calls
 
