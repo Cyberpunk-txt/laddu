@@ -406,6 +406,10 @@ charges. Laddu sends the current unmatched question or transcript, instructions
 and any explicitly requested follow-up context to the
 [Responses API](https://developers.openai.com/api/docs/guides/text).
 Audio and wake detection stay local. Laddu requests `store=false`.
+Laddu rejects recognizable credentials and payment numbers before routing
+and hides those inputs in the GUI. Filtering can miss secrets or reject
+ordinary numbers. Do not enter secrets. Typed terminal input can remain
+visible in your terminal history.
 [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
 describe applicable retention. No provider switches automatically on failure.
 `uv --offline` controls package access only. Pass `--offline` after

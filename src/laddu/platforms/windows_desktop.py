@@ -70,6 +70,7 @@ def require_unlocked() -> None:
 
 
 def lock_screen() -> str:
+    require_unlocked()
     if not ct.windll.user32.LockWorkStation():
         raise DesktopError("Screen lock failed. Please lock the screen manually.")
     return "Screen lock requested. Ending this session."

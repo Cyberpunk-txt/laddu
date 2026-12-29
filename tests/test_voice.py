@@ -138,7 +138,7 @@ def test_worker_uses_private_stdin_and_timeout(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(subprocess, "run", run)
     session.speak("Hello, private!")
     args, kwargs = run.call_args
-    assert args[0] == [sys.executable, "-m", "laddu.voice.worker", "speak"]
+    assert args[0] == [sys.executable, "-I", "-m", "laddu.voice.worker", "speak"]
     assert kwargs["input"] == b"Hello, private!"
     assert kwargs["timeout"] > 0
     assert kwargs["stderr"] == subprocess.DEVNULL
@@ -154,3 +154,13 @@ def test_failed_checksum_leaves_no_model(
     with pytest.raises(ValueError, match="Checksum"):
         models.install()
     assert not list(models.ROOT.iterdir())
+
+
+def test_worker_caps_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    from laddu.voice import worker
+
+    stream = io.BytesIO(b"x" * 100)
+    monkeypatch.setattr(sys, "stdin", Mock(buffer=stream))
+    with pytest.raises(SystemExit):
+        worker._payload(8)
+    assert stream.tell() == 9

@@ -7,7 +7,14 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from playwright.async_api import BrowserContext, Error, Page, Route, async_playwright
+from playwright.async_api import (
+    BrowserContext,
+    Error,
+    Page,
+    Route,
+    WebSocketRoute,
+    async_playwright,
+)
 
 from laddu.browser import MAX_TABS, SITES, Request
 from laddu.platforms.desktop import backend
@@ -51,6 +58,11 @@ def allowed(url: str, *, document: bool) -> bool:
         not document
         and any(host == name or host.endswith("." + name) for name in _ASSETS)
     )
+
+
+async def _block_socket(socket: WebSocketRoute) -> None:
+    """Managed browsing does not require a separate page WebSocket channel."""
+    await socket.close()
 
 
 async def _route(route: Route) -> None:
@@ -182,6 +194,7 @@ async def serve(tabs: Tabs) -> None:
             await asyncio.wait((read, stopped), return_when=asyncio.FIRST_COMPLETED)
             if stopped.done():
                 read.cancel()
+                await asyncio.gather(read, return_exceptions=True)
                 return
             line = read.result()
             if not line:
@@ -196,6 +209,7 @@ async def serve(tabs: Tabs) -> None:
             _reply(message, tabs.stop.is_set())
     finally:
         stopped.cancel()
+        await asyncio.gather(stopped, return_exceptions=True)
         if transport is not None:
             transport.close()
 
@@ -225,6 +239,7 @@ async def main() -> None:
                 )
                 context.set_default_timeout(8000)
                 await context.route("**/*", _route)
+                await context.route_web_socket("**/*", _block_socket)
                 stop = asyncio.Event()
                 browser.on("disconnected", lambda _: stop.set())
                 await serve(Tabs(context, stop))

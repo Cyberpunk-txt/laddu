@@ -453,3 +453,28 @@ def test_offline_speech_never_uses_cloud(
     assert main(["--offline", flag]) == 0
     local.assert_called_once_with("127.0.0.1", 11434, timeout=45)
     speak.assert_any_call("Frozen water.")
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Please check OPENAI_API_KEY=example-value",
+        "My password is example-value",
+        "Is this valid sk-abcdefghijk?",
+        "search Google for bearer abcdefgh1234",
+        "Use my 4111 1111 1111 1111",
+        "repeat test-only",
+    ],
+)
+def test_credentials_do_not_leave_assistant(phrase: str) -> None:
+    assistant = cloud()
+    assistant.provider = Mock()
+    assistant.respond(phrase)
+    assistant.provider.assert_not_called()
+    assert "credentials" in assistant.respond(phrase).text
+
+
+def test_generic_security_questions_still_work() -> None:
+    assistant = cloud()
+    assistant.provider = Mock(return_value="Answer")
+    assert assistant.respond("How do I change a password?").text == "Answer"

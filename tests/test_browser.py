@@ -211,7 +211,12 @@ def test_private_worker_reused_and_timeout_reaped(
     assert client.perform(Request("search", "Google", "sensitive query")) == "ok"
     assert client.perform(Request("next")) == "ok"
     launch.assert_called_once()
-    assert launch.call_args.args[0] == [sys.executable, "-m", "laddu.browser.worker"]
+    assert launch.call_args.args[0] == [
+        sys.executable,
+        "-I",
+        "-m",
+        "laddu.browser.worker",
+    ]
     assert "private" not in str(launch.call_args)
     assert "sensitive query" not in str(launch.call_args)
     payload = process.stdin.getvalue().splitlines()
@@ -313,3 +318,38 @@ def test_offline_blocks_managed_and_desktop_browsers(
     linux_desktop.open_target.assert_not_called()
     linux_desktop.require_unlocked.assert_not_called()
     assert not assistant.browser.session.running
+
+
+def test_finished_browser_worker_releases_pipes() -> None:
+    client = BrowserSession()
+    process = Mock(stdin=io.BytesIO(), stdout=io.BytesIO())
+    process.poll.return_value = 0
+    client._process = process
+    assert not client.running
+    assert process.stdin.closed and process.stdout.closed
+    client.close()
+    process.wait.assert_called_once_with(timeout=3)
+
+
+@pytest.mark.parametrize("payload", [b"null", b'["ok",0]', b'["bad\\u001b",false]'])
+def test_bad_worker_reply_ends_session(
+    payload: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = BrowserSession()
+    process = Mock(stdin=io.BytesIO(), stdout=io.BytesIO(payload + b"\n"))
+    process.poll.return_value = None
+    client._process = process
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("select.select", lambda *args: ([1], [], []))
+    assert "Lost" in client.perform(Request("next"))
+    assert process.stdin.closed and process.stdout.closed
+
+
+def test_socket_closed_without_upstream_connection() -> None:
+    pytest.importorskip("playwright.async_api")
+    from laddu.browser.worker import _block_socket
+
+    socket = Mock(close=AsyncMock())
+    asyncio.run(_block_socket(socket))
+    socket.close.assert_awaited_once()
+    socket.connect_to_server.assert_not_called()

@@ -36,10 +36,30 @@ def check_paths(names: list[str]) -> None:
             if (
                 part in {".git", ".models", ".browsers", ".local-browsers", ".venv"}
                 or (part.startswith(".env") and part != ".env.example")
-                or ".sqlite3" in part
-                or part.endswith((".log", ".onnx", ".gguf", ".key", ".env"))
+                or ".sqlite" in part
+                or part.endswith(
+                    (".db", ".log", ".onnx", ".gguf", ".key", ".env", ".pfx")
+                )
+                or (
+                    part.endswith(".pem")
+                    and path.parts[-2:] != ("certifi", "cacert.pem")
+                )
             ):
                 raise ValueError("Private or optional data in build output")
+
+
+def check_template(path: Path) -> None:
+    """An example file is distributable only with empty credential fields."""
+    from dotenv import dotenv_values
+
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a local configuration template")
+    fields = dotenv_values(path, interpolate=False)
+    if any(
+        value and key.upper().endswith(("_KEY", "PASSWORD", "TOKEN", "SECRET"))
+        for key, value in fields.items()
+    ):
+        raise ValueError("Remove credentials from the configuration template")
 
 
 def smoke(exe: Path, home: Path, *, standalone: bool) -> None:
@@ -99,7 +119,13 @@ def python_packages(work: Path, output: Path) -> None:
     wheel = output / f"{NAME}-py3-none-any.whl"
     with tarfile.open(output / f"{NAME}.tar.gz") as source:
         check_paths(source.getnames())
-        for required in ("uv.lock", "tools/release.py", "tests/test_release.py"):
+        for required in (
+            "uv.lock",
+            "tools/release.py",
+            "tests/test_release.py",
+            "tools/pyinstaller/rthooks.dat",
+            "tools/pyinstaller/rthooks/laddu_qt.py",
+        ):
             source.getmember(f"{NAME}/{required}")
     with zipfile.ZipFile(wheel) as archive:
         check_paths(archive.namelist())
@@ -155,7 +181,17 @@ def anonymize(info: tarfile.TarInfo) -> tarfile.TarInfo:
 
 def native_package(work: Path, output: Path) -> None:
     """Freeze in a fresh directory and test the actual unpacked archive."""
+    import PyInstaller
+
+    # Reuse the pinned, unmodified Qt initializer only for graphical sessions.
+    hooks = Path(PyInstaller.__file__).parent / "hooks" / "rthooks"
+    if not (hooks / "pyi_rth_pyside6.py").is_file():
+        raise RuntimeError("Check the locked PyInstaller Qt hook before packaging")
     flags = [
+        "--additional-hooks-dir",
+        ROOT / "tools/pyinstaller",
+        "--paths",
+        hooks,
         "--onedir",
         "--noupx",
         "--name",
@@ -176,6 +212,9 @@ def native_package(work: Path, output: Path) -> None:
         "pytest",
         "--exclude-module",
         "tkinter",
+        # Only the build tools need setuptools. Its runtime hook imports it eagerly.
+        "--exclude-module",
+        "setuptools",
     ]
     for asset in ASSETS:
         flags.extend(["--add-data", f"{ROOT / 'src' / asset}:{Path(asset).parent}"])
@@ -230,6 +269,7 @@ def main() -> None:
     destination = parser.parse_args().output.resolve()
     if destination.exists():
         parser.error("Output already exists. Choose a fresh --output directory.")
+    check_template(ROOT / ".env.example")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as directory:
         work = Path(directory)

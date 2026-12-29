@@ -224,3 +224,39 @@ def test_voice_memory(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Luna" not in str(spoken.call_args_list)
     assert "on screen" in spoken.call_args_list[1].args[0]
     assert MemoryStore().read() == {"pet": "Luna"}
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("label", "a" * 5000)],
+        [("name", "b" * 81)],
+        [("reply style", "unexpected")],
+        [("name", "one"), ("name", "two")],
+    ],
+)
+def test_malformed_memory_rows_fail_closed(rows: list[tuple[str, str]]) -> None:
+    from contextlib import closing
+
+    path = database_path()
+    path.parent.mkdir(parents=True, mode=0o700)
+    path.touch(mode=0o600)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE memories(key, value)")
+        db.executemany("INSERT INTO memories VALUES (?,?)", rows)
+    assistant = create()
+    assert "Sam" in assistant.welcome()
+    reply = assistant.respond("show memories")
+    assert "database" in reply.text
+    assert assistant.memory.confirmation is None
+
+
+def test_session_end_discards_context_and_pending_change() -> None:
+    assistant = create(provider=Mock(return_value="Result"))
+    assistant.respond("remember my color is green")
+    assistant.respond("forget my color")
+    assistant.close()
+    assert assistant.memory.confirmation is None
+    assistant.respond("an ordinary question")
+    assistant.close()
+    assert "no previous" in assistant.respond("follow up why").text

@@ -164,6 +164,7 @@ def media(action: str) -> str:
 
 def lock_screen() -> str:
     """Report only that a request was accepted, never guarantee a secure lock."""
+    require_unlocked()
     if _omarchy():
         if _run("omarchy-shell", "lock", "lock") != "ok":
             raise DesktopError("Screen lock failed. Please lock the screen manually.")

@@ -56,7 +56,7 @@ def test_real_chromium(monkeypatch: pytest.MonkeyPatch) -> None:
     original = subprocess.Popen
 
     def launch(args, **kwargs):
-        assert args == [sys.executable, "-m", "laddu.browser.worker"]
+        assert args == [sys.executable, "-I", "-m", "laddu.browser.worker"]
         return original([sys.executable, str(Path(__file__).resolve())], **kwargs)
 
     monkeypatch.setattr(subprocess, "Popen", launch)

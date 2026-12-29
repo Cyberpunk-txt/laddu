@@ -87,7 +87,7 @@ def _check() -> None:
 def dispatch(args: list[str]) -> int:
     """Mirror the existing subprocess argument lists without an interpreter."""
     match args:
-        case ["-m", "laddu.voice.worker", action, *rest]:
+        case ["-I", "-m", "laddu.voice.worker", action, *rest]:
             from laddu.voice.session import RECORD_SECONDS
             from laddu.voice.worker import main as audio
 
@@ -97,7 +97,7 @@ def dispatch(args: list[str]) -> int:
                 audio(action)
             else:
                 return 2
-        case ["-m", "laddu.browser.worker"]:
+        case ["-I", "-m", "laddu.browser.worker"]:
             from laddu.browser.worker import run
             from laddu.platforms.launch import system_libraries
 

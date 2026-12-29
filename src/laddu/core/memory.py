@@ -87,6 +87,9 @@ class MemoryStore:
                 uri, uri=True, timeout=0.2, cached_statements=0
             )
             with closing(connection) as db, db:
+                # Bound records before transferring them from SQLite into Python.
+                db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 4096)
+                db.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
                 db.execute("PRAGMA trusted_schema=OFF")
                 if before is not None:
                     db.execute("PRAGMA secure_delete=ON")
@@ -95,18 +98,26 @@ class MemoryStore:
                         "CREATE TABLE IF NOT EXISTS memories "
                         "(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)"
                     )
-                rows = dict(
+                records = list(
                     db.execute(
-                        "SELECT key, value FROM memories ORDER BY key LIMIT ?",
+                        "SELECT key, value FROM memories LIMIT ?",
                         (MAX_ITEMS + 1,),
                     )
                 )
-                if len(rows) > MAX_ITEMS or any(
+                if len(records) > MAX_ITEMS or any(
                     not isinstance(field, str)
                     or not field.isprintable()
                     or not 1 <= len(field) <= limit
-                    for k, v in rows.items()
+                    for k, v in records
                     for field, limit in ((k, MAX_KEY), (v, MAX_VALUE))
+                ):
+                    raise MemoryUnavailable("Invalid memory data. Check the database.")
+                rows = dict(sorted(records))
+                if (
+                    len(rows) != len(records)
+                    or len(rows.get("name", "")) > 80
+                    or rows.get("reply style", "standard")
+                    not in ("standard", "brief", "steps")
                 ):
                     raise MemoryUnavailable("Invalid memory data. Check the database.")
                 if before is None:

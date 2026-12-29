@@ -46,6 +46,7 @@ class Audio(QObject):
     def __init__(self, parent: QObject) -> None:
         super().__init__(parent)
         self.action = ""
+        self._partial = b""
         self.deadline = QTimer(self, singleShot=True)
         self.deadline.timeout.connect(self._timeout)
 
@@ -64,9 +65,13 @@ class Audio(QObject):
 
     def start(self, action: str, payload: bytes = b"") -> None:
         """Run one stage. Only an explicitly armed wake listener waits indefinitely."""
+        if self.process.state() != QProcess.NotRunning:
+            self.failed.emit("Previous audio operation is still stopping. Try again.")
+            return
+        self._partial = b""
         self.action = action
         seconds = session.RECORD_SECONDS
-        args = ["-m", "laddu.voice.worker", action]
+        args = ["-I", "-m", "laddu.voice.worker", action]
         if action == "listen":
             args.append(str(seconds))
         self.status.emit(
@@ -96,8 +101,13 @@ class Audio(QObject):
 
     def _progress(self) -> None:
         # Never display raw native diagnostics, which can contain local paths.
-        lines = bytes(self.process.readAllStandardError()).splitlines()
-        for line in lines:
+        data = self._partial + bytes(self.process.readAllStandardError())
+        lines = data.split(b"\n")
+        # Qt may split a worker status across reads. Never retain long diagnostics.
+        tail = lines.pop()
+        self._partial = tail if len(tail) <= 10 else b"?"
+        for raw in lines:
+            line = raw.removesuffix(b"\r")
             if self.action == "wake" and line == b"waiting":
                 self.deadline.stop()
                 self.status.emit("Listening for “Hey Laddu”…")

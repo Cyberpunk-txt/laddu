@@ -41,7 +41,9 @@ class BrowserSession:
 
     @property
     def running(self) -> bool:
-        return self._process is not None and self._process.poll() is None
+        if self._process is not None and self._process.poll() is not None:
+            self.close()
+        return self._process is not None
 
     def perform(self, request: Request) -> str:
         import json
@@ -58,7 +60,7 @@ class BrowserSession:
                 return "Install the browser extra with 'uv sync --all-extras'."
             try:
                 self._process = subprocess.Popen(
-                    [sys.executable, "-m", "laddu.browser.worker"],
+                    [sys.executable, "-I", "-m", "laddu.browser.worker"],
                     env=_environment(),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
@@ -87,11 +89,20 @@ class BrowserSession:
             if line is None:
                 self.close()
                 return "Browser timed out. The Laddu browser was stopped."
-            message, done = json.loads(line)
+            reply = json.loads(line)
+            if not (
+                isinstance(reply, list)
+                and len(reply) == 2
+                and isinstance(reply[0], str)
+                and reply[0].isprintable()
+                and isinstance(reply[1], bool)
+            ):
+                raise ValueError("Invalid worker reply")
+            message, done = reply
             if done:
                 self.close()
             return message
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             self.close()
             return "Lost the browser connection. Please try again."
 
@@ -110,5 +121,6 @@ class BrowserSession:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-        if process.stdout:
-            process.stdout.close()
+        finally:
+            if process.stdout:
+                process.stdout.close()

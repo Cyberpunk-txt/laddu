@@ -53,6 +53,7 @@ build-backend = "uv_build"
 source-include = [
     ".env.example", ".python-version", "uv.lock", "PROJECT.md",
     "docs/*.md", "tests/*.py", "tools/*.py",
+    "tools/pyinstaller/rthooks.dat", "tools/pyinstaller/rthooks/*.py",
 ]
 source-exclude = ["**/.env", "**/*.sqlite3*", "**/.models/**", "**/*.log"]
 wheel-exclude = ["**/.env", "**/*.sqlite3*", "**/.models/**", "**/*.log"]

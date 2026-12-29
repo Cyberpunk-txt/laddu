@@ -190,7 +190,12 @@ class Window(View):
             self._ready()
             self.status.setText(f"Use up to {MAX_COMMAND_LENGTH} printable characters.")
             return
-        self.append("You", text, user=True)
+        display = (
+            "[Sensitive input hidden]"
+            if self.assistant.contains_credential(text)
+            else text
+        )
+        self.append("You", display, user=True)
         self.status.setText("Working…")
         self.task = CommandTask(self.assistant, text)
         self.task.finished.connect(self._answered)
@@ -223,7 +228,7 @@ class Window(View):
         from laddu.browser import SEARCHES, SITES
 
         menu = QMenu(self)
-        menu.setAttribute(Qt.WA_DeleteOnClose)
+        menu.aboutToHide.connect(menu.deleteLater)
         for site in SITES:
             menu.addAction(f"Open {site}", lambda s=site: self._submit(f"Open {s}"))
         menu.addSeparator()
@@ -254,7 +259,7 @@ class Window(View):
         from PySide6.QtWidgets import QMenu
 
         menu = QMenu(self)
-        menu.setAttribute(Qt.WA_DeleteOnClose)
+        menu.aboutToHide.connect(menu.deleteLater)
         menu.addAction("View saved memories", lambda: self._submit("show memories"))
         menu.addAction(
             "Remember a detail…", lambda: self._draft("Remember my ", " is ")

@@ -266,12 +266,12 @@ def test_lock_requires_next_turn_and_expires(assistant: Assistant, tools: Mock) 
 def test_failed_lock_keeps_session_and_consumes_confirmation(
     assistant: Assistant, tools: Mock
 ) -> None:
-    tools.run.return_value.stdout = b"missing-pam"
+    tools.run.side_effect = [Mock(stdout=b"false"), Mock(stdout=b"missing-pam")]
     assistant.respond("lock screen")
     result = assistant.respond("confirm lock")
     assert "failed" in result.text and not result.should_exit
     assert "No active" in assistant.respond("confirm lock").text
-    tools.run.assert_called_once()
+    assert tools.run.call_count == 2
 
 
 def test_standard_linux(
@@ -311,6 +311,7 @@ def test_voice_pipeline(
     monkeypatch.setattr(session, "speak", spoken)
     tools.run.side_effect = [
         Mock(stdout=b"dev,backlight,66,66%,100"),
+        Mock(stdout=b"false"),
         Mock(stdout=b"ok"),
     ]
     assert main(["--desktop", mode]) == 0
@@ -340,3 +341,14 @@ def test_failed_recognition_clears_lock(
     assert main(["--desktop", "--voice"]) == 0
     assert "No active" in spoken.call_args_list[1].args[0]
     assert not tools.mock_calls
+
+
+def test_confirmation_rechecks_current_session(
+    assistant: Assistant, tools: Mock
+) -> None:
+    assistant.respond("lock screen")
+    tools.run.return_value.stdout = b"true"
+    result = assistant.respond("confirm lock")
+    assert not result.should_exit and "unlocked" in result.text
+    assert tools.run.call_args.args[0][1:] == ["lock", "isLocked"]
+    assert "No active" in assistant.respond("confirm lock").text

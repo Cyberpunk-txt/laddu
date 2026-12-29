@@ -41,7 +41,7 @@ def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
     """Keep private text off the command line and silence native diagnostics."""
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "laddu.voice.worker", action, *args],
+            [sys.executable, "-I", "-m", "laddu.voice.worker", action, *args],
             input=payload,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

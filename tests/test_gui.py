@@ -456,3 +456,42 @@ def test_packaged_voice_setup_hint(
     widget.mic.click()
     assert "laddu --install-voice" in widget.status.text()
     audio.start.assert_not_called()
+
+
+def test_dismissed_menus_release_actions() -> None:
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QMenu
+
+    widget = show(browser_enabled=True)
+    for _ in range(5):
+        for button in (widget.browser_button, widget.memory_button):
+            button.click()
+            menu = QApplication.activePopupWidget()
+            assert isinstance(menu, QMenu)
+            menu.hide()
+            QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+            assert not widget.findChildren(QMenu)
+
+
+def test_wake_progress_split_across_reads(audio: Mock, monkeypatch: pytest.MonkeyPatch):
+    widget = show()
+    widget.wake.click()
+    read = Mock(side_effect=[b"wait", b"ing\r\nrec", b"ording\n"])
+    monkeypatch.setattr(QProcess, "readAllStandardError", read)
+    process = widget.audio.process
+    process.readyReadStandardError.emit()
+    assert widget.audio.deadline.isActive()
+    process.readyReadStandardError.emit()
+    assert not widget.audio.deadline.isActive()
+    process.readyReadStandardError.emit()
+    assert widget.audio.deadline.isActive()
+    assert "command" in widget.status.text()
+
+
+def test_credentials_stay_out_of_transcript() -> None:
+    provider = Mock()
+    widget = show(provider=provider)
+    enter(widget, "my password is private-value")
+    assert "private-value" not in widget.chat.toPlainText()
+    assert "Sensitive input hidden" in widget.chat.toPlainText()
+    provider.assert_not_called()

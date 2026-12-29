@@ -5,7 +5,13 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 
-from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, CommandRouter, Reply
+from laddu.core.command_router import (
+    CREDENTIAL,
+    MAX_COMMAND_LENGTH,
+    Command,
+    CommandRouter,
+    Reply,
+)
 from laddu.core.config import Settings
 from laddu.core.memory import MemoryStore
 from laddu.llm import ModelError, Provider, get_provider, personalize
@@ -77,7 +83,8 @@ class Assistant:
         return greetings.goodbye(self.memory.name)
 
     def close(self) -> None:
-        """Release any browser owned by this assistant session."""
+        """Discard temporary context and release this session's browser."""
+        self.clear_context()
         self.browser.session.close()
 
     def cancel_pending(self) -> None:
@@ -94,8 +101,17 @@ class Assistant:
         self.clear_context()
         return "Follow-up context cleared."
 
+    def contains_credential(self, text: str) -> bool:
+        """Keep likely credentials out of saved details, searches and prompts."""
+        key = self.settings.openai_api_key
+        token = key.get_secret_value().strip() if key else ""
+        return bool((len(token) >= 8 and token in text) or CREDENTIAL.search(text))
+
     def respond(self, text: str) -> Reply:
         """Keep the session usable after a failed skill without logging input."""
+        if len(text) <= MAX_COMMAND_LENGTH and self.contains_credential(text):
+            self.clear_context()
+            return Reply("Please keep credentials and payment details out of Laddu.")
         command = self.router.resolve(text)
         if command is not None:
             self.cancel_pending()

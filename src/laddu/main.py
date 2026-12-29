@@ -17,7 +17,9 @@ from laddu.voice.wake import WakeError, WakeListener
 logger = logging.getLogger(__name__)
 
 
-def _read_command(voice: bool, listener: WakeListener | None) -> str:
+def _read_command(
+    voice: bool, listener: WakeListener | None, assistant: Assistant
+) -> str:
     """Use the selected input mode, returning only command text."""
     if listener is not None:
         command = session.listen(listener.capture())
@@ -31,7 +33,8 @@ def _read_command(voice: bool, listener: WakeListener | None) -> str:
             flush=True,
         )
         command = session.listen()
-    print(f"Heard: {command}")
+    if not assistant.contains_credential(command):
+        print(f"Heard: {command}")
     return command
 
 
@@ -73,7 +76,7 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
         playback = voice
         while True:
             try:
-                command = _read_command(voice, listener)
+                command = _read_command(voice, listener, assistant)
             except session.VoiceError as error:
                 assistant.cancel_pending()
                 print(error, file=sys.stderr)
@@ -103,7 +106,9 @@ def run_cli(assistant: Assistant, *, voice: bool = False, wake: bool = False) ->
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Validate configuration before starting the interactive session."""
-    parser = argparse.ArgumentParser(prog="laddu", description="Local-first assistant")
+    parser = argparse.ArgumentParser(
+        prog="laddu", description="Local-first assistant", allow_abbrev=False
+    )
     parser.add_argument("--version", action="version", version=f"Laddu {__version__}")
     if getattr(sys, "frozen", False):
         parser.epilog = (

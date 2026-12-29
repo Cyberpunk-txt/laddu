@@ -91,7 +91,10 @@ An explicit save creates the database. Starting without saved data performs
 only a path check. With `--no-memory` Laddu skips storage entirely, leaves
 personal commands local and keeps no previous model exchange.
 
-The store uses a single `memories(key, value)` table, up to 32 rows. On Linux and macOS
+The store uses a single `memories(key, value)` table, up to 32 rows. Each
+connection caps SQLite record length at 4096 bytes before Python validates
+the smaller field limits. Unexpected profile values and duplicate keys
+stop the operation. On Linux and macOS
 it uses an owner-only directory (0700) and file (0600) and rejects links or
 insecure permissions on either. The data is plaintext. SQLite secure deletion
 is enabled for changes and does not address external backups or snapshots.
@@ -226,7 +229,8 @@ waits for each Windows pipe reply under the same deadline as Linux. These
 threads only exist during browser use. Linux keeps its original pipe handling.
 
 The worker launches sandboxed Chromium with a temporary home and a
-nonpersistent context. It blocks service workers, declines downloads and
+nonpersistent context. It blocks service workers and page WebSockets,
+declines downloads and
 grants no extra permissions. It tracks up to three tabs in creation order.
 Laddu selects tabs explicitly, independently of native window focus. Extra
 pages and popups are closed. Only short status messages return to the
@@ -342,8 +346,9 @@ tests and build tools, then a platform-independent Python wheel. Its mandatory
 runtime dependencies stay small. The optional packaging group adds PyInstaller
 to the build environment. Each [native build](https://pyinstaller.org/en/stable/usage.html#supporting-multiple-operating-systems)
 uses a console executable with a separate library directory. This avoids
-extracting hundreds of megabytes at every CLI or worker launch. The bootloader
-initializes QtCore. The window, speech engines and Playwright load on demand.
+extracting hundreds of megabytes at every CLI or worker launch. The runtime
+hook in `tools/pyinstaller/` imports PyInstaller's Qt initializer only for
+`--gui` and `--check`. The window, speech engines and Playwright load on demand.
 The wheel and native build include the
 SVG and keyword list. The standalone archive includes the Playwright driver.
 Models and Chromium stay separate.
@@ -352,6 +357,9 @@ The frozen entry point uses the executable's directory for settings and
 optional assets, independent of the caller's working directory. A fixed
 dispatcher handles the existing isolated audio, browser and Windows device
 subprocesses. It accepts no arbitrary Python module or source argument.
+In source installations these workers start in Python's
+[isolated mode](https://docs.python.org/3.12/using/cmdline.html#cmdoption-I).
+Use the installed package in the project virtual environment.
 External launches [restore host library lookup](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#launching-external-programs-from-the-frozen-application).
 The browser driver receives a restricted environment and a fixed browser cache.
 

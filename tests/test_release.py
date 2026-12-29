@@ -34,6 +34,9 @@ def test_release_version_and_assets(capsys: pytest.CaptureFixture[str]) -> None:
         "app/.models/ggml.bin",
         "app/debug.log",
         "app/memory.sqlite3-wal",
+        "app/settings.sqlite",
+        "app/key.pem",
+        "app/data.db",
         "laddu/.browsers/chrome",
         "model.onnx",
         "app/../elsewhere",
@@ -57,6 +60,17 @@ def test_checksums(tmp_path: Path) -> None:
     ).read_bytes() == f"{expected}  artifact.whl\n".encode()
 
 
+def test_template_rejects_credentials_without_echoing(tmp_path: Path) -> None:
+    template = tmp_path / ".env.example"
+    template.write_text("OPENAI_API_KEY=\n", encoding="utf-8")
+    release.check_template(template)
+    template.write_text("OPENAI_API_KEY=private-value\n", encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        release.check_template(template)
+    assert "private-value" not in str(error.value)
+    release.check_paths(["laddu/_internal/certifi/cacert.pem"])
+
+
 def test_bundle_does_not_run_arbitrary_modules(monkeypatch: pytest.MonkeyPatch) -> None:
     setup = Mock()
     monkeypatch.setattr(models, "install", setup)
@@ -72,7 +86,7 @@ def test_bundle_does_not_run_arbitrary_modules(monkeypatch: pytest.MonkeyPatch) 
 def test_frozen_voice_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     audio = Mock()
     monkeypatch.setattr(worker, "main", audio)
-    prefix = ["-m", "laddu.voice.worker"]
+    prefix = ["-I", "-m", "laddu.voice.worker"]
     for args in (["listen", "99999"], ["speak", "private"], ["run"]):
         assert standalone.dispatch([*prefix, *args]) == 2
     audio.assert_not_called()
@@ -95,7 +109,7 @@ def test_frozen_browser(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     monkeypatch.setattr(os, "environ", env)
     run = Mock()
     monkeypatch.setattr(browser, "run", run)
-    assert standalone.dispatch(["-m", "laddu.browser.worker"]) == 0
+    assert standalone.dispatch(["-I", "-m", "laddu.browser.worker"]) == 0
     run.assert_called_once_with()
     assert "OPENAI_API_KEY" not in env and "PLAYWRIGHT_NODEJS_PATH" not in env
     assert env["PLAYWRIGHT_BROWSERS_PATH"] == str(tmp_path / ".browsers")

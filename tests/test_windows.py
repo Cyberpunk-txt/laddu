@@ -369,3 +369,10 @@ def test_native_windows_paths_and_bindings() -> None:
     assert (win._system_directory() / "cmd.exe").is_file()
     assert win._known_folder(win._FOLDERS["files"]).is_dir()
     assert isinstance(win._unlocked(), bool)
+
+
+def test_lock_rechecks_windows_session(app: Assistant) -> None:
+    app.respond("lock screen")
+    win._unlocked.return_value = False
+    assert not app.respond("confirm lock").should_exit
+    ct.windll.user32.LockWorkStation.assert_not_called()

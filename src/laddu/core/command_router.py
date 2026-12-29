@@ -5,6 +5,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 MAX_COMMAND_LENGTH = 256
+# Reject credential-shaped values while allowing general questions about security.
+CREDENTIAL = re.compile(
+    r"\bsk-[\w-]{8,}|(?:\d[ -]?){13,}|"
+    r"(?:\b|_)(?:password|passphrase|passcode|pin|token|otp|cvv|"
+    r"(?:api|private|access|secret)[ _-]?key)\s*(?:[:=]|\bis\b)\s*\S+|"
+    r"\bbearer\s+\S{8,}",
+    re.I,
+)
 SENSITIVE = re.compile(
     r"\b(?:passwords?|passphrases?|passcodes?|pin|secrets?|tokens?|"
     r"(?:api|private|access|secret)[ _-]?keys?|credit card|debit card|"

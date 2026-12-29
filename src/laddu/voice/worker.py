@@ -32,6 +32,14 @@ def speak(text: str) -> None:
     sd.play(samples, samplerate=rate, blocking=True)
 
 
+def _payload(limit: int) -> bytes:
+    """Keep a malformed audio or playback request within one worker's budget."""
+    data = sys.stdin.buffer.read(limit + 1)
+    if not data or len(data) > limit:
+        raise SystemExit(2)
+    return data
+
+
 def main(action: str, *args: str) -> None:
     if action == "wake":
         # Keep PCM separate from status notifications and native diagnostics.
@@ -48,12 +56,12 @@ def main(action: str, *args: str) -> None:
 
         from laddu.voice.engines import transcribe
 
-        samples = np.frombuffer(sys.stdin.buffer.read(), dtype=np.float32)
+        samples = np.frombuffer(_payload(10 * SAMPLE_RATE * 4), dtype=np.float32)
         # VAD trims silence. Pad short commands for Whisper's audio window.
         padded = np.pad(samples, (SAMPLE_RATE // 4, SAMPLE_RATE))
         sys.stdout.buffer.write(transcribe(padded).encode())
     elif action == "speak":
-        speak(sys.stdin.buffer.read().decode())
+        speak(_payload(16384).decode())
     else:
         raise SystemExit(2)
 
