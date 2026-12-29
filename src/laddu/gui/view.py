@@ -146,7 +146,7 @@ class View(QWidget):
         footer.addStretch()
         controls = label(f"Desktop controls {'on' if desktop else 'off'}", "muted")
         controls.setToolTip(
-            "Start with --desktop to allow local Linux or Windows actions."
+            "Start with --desktop to allow local Linux, Windows or macOS actions."
         )
         footer.addWidget(controls)
         body.addLayout(footer)

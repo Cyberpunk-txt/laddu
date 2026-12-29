@@ -15,7 +15,7 @@ uv run python -m laddu
 
 The first sync may need internet access for Python and packages. Once installed,
 use `uv run --offline python -m laddu` to prevent uv from accessing the network.
-On Linux, `.venv/bin/python -m laddu` also runs the installed app directly and
+On Linux and macOS, `.venv/bin/python -m laddu` runs the installed app directly and
 saves the memory used by the uv launcher.
 
 ## Windows setup
@@ -58,6 +58,56 @@ uv sync --locked --all-extras
 Windows uses the [same command phrases](#desktop-controls) as Linux.
 The [Windows verification checklist](docs/architecture.md#windows-verification)
 covers native tests and device limitations.
+
+## macOS setup
+
+Target macOS 14 or later with Python 3.12. Use Terminal in the project
+root as a regular user. For the lightest setup on an 8 GB Mac, install
+only the core and use keyboard input.
+
+```bash
+uv sync --locked
+.venv/bin/python -m laddu --offline --llm off --desktop
+```
+
+For a window with voice input, install the optional packages and download
+the models once while connected. On Intel Macs, the locked Whisper package
+needs a [source build](https://github.com/absadiki/pywhispercpp/blob/main/setup.py).
+Install Apple's Command Line Tools with `xcode-select --install` if missing.
+The build below limits compilation to two jobs. For a keyboard-only window,
+omit `--extra voice` and the model download.
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --extra gui --extra voice
+.venv/bin/python -m laddu.voice.models --wake
+.venv/bin/python -m laddu --gui --offline --llm off --desktop
+```
+
+Use the microphone button on demand, or add `--wake` for “Hey Laddu”.
+For offline questions, install [Ollama](https://ollama.com/download/mac),
+run `ollama pull qwen2.5:1.5b` once while connected and omit `--llm off`.
+Start Ollama yourself if it lives outside Applications or Homebrew's
+standard paths.
+
+In **System Settings → Privacy & Security**, check access for the app
+that launched Laddu, such as Terminal. Grant only what you use.
+
+- **Microphone** enables voice input and wake detection.
+- **Automation** allows control of Music or System Events when requested.
+- **Accessibility** allows System Events to send the lock shortcut. If you
+  prefer to leave this off, lock the Mac manually with Control-Command-Q.
+
+For optional online browser automation, add Playwright and its Chromium.
+This example keeps the voice and GUI extras installed.
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --all-extras
+.venv/bin/python -m playwright install --no-shell chromium
+.venv/bin/python -m laddu --gui --browser --desktop --llm off
+```
+
+See the [macOS verification checklist](docs/architecture.md#macos-verification)
+for native tests, device limitations and resource measurements.
 
 ## Offline mode on an 8 GB machine
 
@@ -103,7 +153,7 @@ question marks, periods and exclamation points.
 | `help`, `desktop help`, `browser help` | Main command list, desktop examples or browser controls |
 | `exit`, `quit` | Personalized goodbye |
 
-Ctrl+C and end of input (Ctrl+D on Linux) also close the session. With language
+Ctrl+C and end of input (Ctrl+D on Linux and macOS) also close the session. With language
 models off, unknown commands return a help hint. Laddu has no shell command handler.
 
 ## Desktop window
@@ -173,6 +223,8 @@ shared spaces. Text already displayed can remain in the terminal or chat.
 
 SQLite uses `$XDG_DATA_HOME/laddu/memory.sqlite3` or
 `~/.local/share/laddu/memory.sqlite3` on Linux with owner-only permissions.
+macOS uses `~/Library/Application Support/Laddu/memory.sqlite3` with the
+same owner-only permissions.
 On Windows the file is `%LOCALAPPDATA%\Laddu\memory.sqlite3` and inherits
 the profile's access permissions. It is created on the first save.
 **The database is unencrypted.**
@@ -195,8 +247,8 @@ Managing saved details also resets this context. Use `clear context`,
 
 Add `--desktop` for one session. Controls are off by default. The following
 commands keep questions offline too. For voice, complete the corresponding
-model setup below first. These examples use Linux. See
-[Windows setup](#windows-setup) for PowerShell commands.
+model setup below first. See [Windows setup](#windows-setup) for PowerShell
+commands and [macOS setup](#macos-setup) for Mac permissions.
 
 ```bash
 uv run --offline python -m laddu --desktop --llm off
@@ -229,6 +281,14 @@ requires a single active WMI backlight. Some external monitors lack one.
 Media commands depend on the player. Unverified or locked sessions block
 changes. Browser launching is disabled in offline mode.
 
+**macOS.** Calculator, Terminal, Safari and Finder use fixed locations.
+Music must already be open for playback commands. Volume uses the current
+output device. Brightness needs one active built-in display and a compatible
+macOS version. The lock shortcut requires permission and may fail, so check
+that the screen actually locks. Desktop changes and browser commands check
+the console session first. The lock indicator is undocumented and may
+change across macOS releases. Stop listening before leaving the Mac.
+
 **Linux.** Laddu uses installed utilities on demand. Volume needs WirePlumber
 (`wpctl`), and display brightness needs `brightnessctl` and a writable backlight.
 Folders use `xdg-open`. Omarchy uses its own shell for lock state, screen locking
@@ -243,7 +303,7 @@ in a trusted room and stop listening when you leave.
 
 ## Browser controls
 
-Use `--browser` for a temporary Chromium session on Linux or Windows.
+Use `--browser` for a temporary Chromium session on Linux, Windows or macOS.
 It works independently of
 `--desktop` and uses the same unlocked desktop check. With both flags,
 `open browser` opens a new Laddu tab. With only `--desktop`, it still launches
@@ -260,7 +320,8 @@ uv sync --all-extras
 
 On Linux, Laddu uses installed Chromium when available. If it is missing, run
 `.venv/bin/python -m playwright install --no-shell chromium` once with internet
-access. On Windows use [Playwright's Chromium](#windows-setup).
+access. [Windows](#windows-setup) and [macOS](#macos-setup) always use
+Playwright's Chromium.
 A working display and Chromium sandbox are required.
 
 Click the **globe** in the window, type a command or say “Hey Laddu”, pause

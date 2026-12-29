@@ -14,7 +14,7 @@ from PySide6.QtCore import (
 )
 
 from laddu.core.assistant import Assistant, Reply
-from laddu.voice import session
+from laddu.voice import input_error, session
 
 logger = logging.getLogger(__name__)
 
@@ -106,8 +106,11 @@ class Audio(QObject):
                 self.status.emit("Listening for your command…")
 
     def _timeout(self) -> None:
+        message = "Audio timed out. Check your audio devices."
+        if self.action in ("listen", "wake"):
+            message = input_error(message)
         self.stop()
-        self.failed.emit("Audio timed out. Check your audio devices.")
+        self.failed.emit(message)
 
     def _error(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.FailedToStart and self.action:
@@ -124,7 +127,9 @@ class Audio(QObject):
             self.failed.emit(
                 "Playback failed. Check the speaker and voice model."
                 if action == "speak"
-                else "Voice input failed. Check the microphone and local models."
+                else input_error(
+                    "Voice input failed. Check the microphone and local models."
+                )
             )
         elif action == "wake":
             self.start("transcribe", data)

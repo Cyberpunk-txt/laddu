@@ -2,7 +2,7 @@
 
 The CLI and PySide6 window support keyboard input, voice, wake detection,
 optional question providers, local SQLite memory and opt-in desktop and
-browser controls on Linux and Windows.
+browser controls on Linux, Windows and macOS.
 Later milestones have no fixed timeline.
 
 | Milestone | Objective | Status |
@@ -17,7 +17,7 @@ Later milestones have no fixed timeline.
 | 8 | Browser automation | Implemented |
 | 9 | Offline AI and performance optimization | Implemented |
 | 10 | Windows support | Implemented, native verification pending |
-| 11 | macOS support | Next |
+| 11 | macOS support | Implemented, native verification pending |
 | 12 | Testing, packaging and release | Planned |
 
 Only explicit memory commands persist user details. Chat and follow-up

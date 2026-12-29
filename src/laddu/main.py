@@ -124,7 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--desktop",
         action="store_true",
-        help="enable local Linux or Windows desktop commands for this session",
+        help="enable local Linux, Windows or macOS desktop commands for this session",
     )
     parser.add_argument(
         "--llm",

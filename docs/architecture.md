@@ -46,6 +46,9 @@ startup side effects.
 | `platforms/windows_desktop.py` | Check the Windows session, resolve system apps and known folders, and dispatch media or lock requests. |
 | `platforms/windows_devices.py` | Run one Windows Core Audio or WMI operation, then release COM resources. |
 | `platforms/windows_runtime.py` | Resolve local data and Ollama paths, filter the browser environment and handle Windows pipes. |
+| `platforms/macos_desktop.py` | Open approved apps and folders, control audio and Music, and request screen locking. |
+| `platforms/macos_native.py` | Check the active Mac console session and control a supported built-in display. |
+| `platforms/macos_runtime.py` | Resolve Application Support and Ollama paths, filter child environments and provide microphone guidance. |
 | `gui/window.py` | Coordinate keyboard, microphone, wake, playback, errors and closing. |
 | `gui/view.py` | Build the Qt Widgets layout and display a bounded plain-text transcript. |
 | `gui/art.py`, `gui/laddu.svg` | Supply local icons and the home screen illustration. |
@@ -86,7 +89,7 @@ An explicit save creates the database. Starting without saved data performs
 only a path check. With `--no-memory` Laddu skips storage entirely, leaves
 personal commands local and keeps no previous model exchange.
 
-The store uses a single `memories(key, value)` table, up to 32 rows. On Linux
+The store uses a single `memories(key, value)` table, up to 32 rows. On Linux and macOS
 it uses an owner-only directory (0700) and file (0600) and rejects links or
 insecure permissions on either. The data is plaintext. SQLite secure deletion
 is enabled for changes and does not address external backups or snapshots.
@@ -164,6 +167,37 @@ reparse points on the Laddu folder and database. Protection relies on the
 existing local profile permissions. Temporary Ollama launches use an
 absolute path to avoid searching the current directory for executables.
 
+### macOS
+
+The Mac adapter loads native libraries on demand using Python's `ctypes`.
+Before desktop changes and browser actions, it checks that the user owns
+`/dev/console` and that the [Quartz session](https://developer.apple.com/documentation/CoreGraphics/CGSessionCopyCurrentDictionary%28%29)
+reports a completed login on the console. Missing session data, malformed
+flags, a different console user or a reported lock block the action.
+Quartz normally omits [the undocumented lock flag](https://github.com/jtroo/kanata/blob/main/src/oskbd/macos.rs)
+when unlocked. The check accepts an absent or false lock flag only when
+the other checks pass. A change in Apple's reporting could affect this
+protection. The adapter releases copied session data and runs no polling loop.
+
+The only desktop child programs are `/usr/bin/open` and `/usr/bin/osascript`.
+They receive a restricted environment and a five-second timeout. Finder
+gets only existing, non-symlink folders from the allowlist. For
+[volume](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_cmds.html)
+the validated percentage is a separate argument. Music accepts four fixed
+verbs and must already be running. After the shared confirmation, System
+Events requests [Control-Command-Q](https://support.apple.com/en-ie/102650).
+Success means the request was sent. macOS permissions and keyboard settings
+can affect the result. Laddu never modifies privacy settings.
+
+Brightness uses the optional, nonpublic [DisplayServices interface](https://github.com/Hammerspoon/hammerspoon/blob/master/extensions/brightness/libbrightness.m).
+It requires exactly one active built-in display and a valid reading before a
+write. Unsupported hardware or missing functions produce a local diagnostic.
+No additional Python package, background service or privileged helper is needed.
+
+Memory lives in the user's Library/Application Support directory. Managed
+Ollama startup checks the application bundle and two standard Homebrew
+paths. It retains the existing loopback, memory and concurrency limits.
+
 ## Browser automation
 
 The CLI, GUI menu and voice transcripts use the same browser skill. Only
@@ -179,6 +213,10 @@ keys. JSON requests and replies use private pipes. The parent waits up to 22
 seconds for a reply, then stops the worker without replaying the command.
 The worker listens for browser closure while idle. Closing the last tab,
 disconnecting Chromium or exiting Laddu ends the session.
+
+macOS uses Playwright's installed Chromium with both `HOME` and
+`CFFIXED_USER_HOME` pointing to the temporary directory. It shares the
+Linux pipe implementation.
 
 Windows uses Playwright's installed Chromium. A blocking reader thread feeds
 the worker's asynchronous event loop. A short-lived thread in the parent
@@ -296,6 +334,42 @@ process can leave NumPy and Whisper in the short-lived voice workers.
    after playback completes does the next listening cycle begin.
 
 ## Resource use
+
+### macOS verification
+
+Dependency resolution on Linux targeted macOS 14 and Python 3.12. All 31
+locked dependencies including extras and tools resolved to Apple Silicon
+wheels. Intel resolved with a source build allowed for pywhispercpp 1.5.1.
+The Intel keyboard, GUI and browser setup resolved with wheels alone.
+These were dry runs. Native installation, permissions, hardware and
+performance still need testing on a Mac.
+
+Linux regression measurements with the Mac adapter present gave 33.0 MB
+median CLI idle RSS, 130 ms median startup over five runs and 88.7 MB
+median offscreen GUI idle RSS over three runs. Both sampled 0.0% idle CPU
+for three seconds. The slowest of 25 built-in commands took 101 ms.
+These idle readings exclude active voice, browser and AI processes.
+
+After [macOS setup](../README.md#macos-setup) with all extras and Chromium,
+run each check separately from the project directory. The Qwen measurement
+requires a local model.
+
+```bash
+LADDU_TEST_CHROMIUM=1 .venv/bin/python -m pytest -q -rs
+.venv/bin/python tools/benchmark.py cli
+.venv/bin/python tools/benchmark.py gui --runs 3
+.venv/bin/python tools/benchmark.py voice --runs 3
+.venv/bin/python tools/benchmark.py qwen --runs 1
+```
+
+1. Check offline CLI and GUI commands, microphone denial and recovery,
+   wake detection, spoken replies, memory after restart and local Qwen.
+2. Try Calculator and Finder. Check output volume and built-in brightness,
+   restore the original levels and test Music with and without a running player.
+3. Cancel a lock request. Test a confirmed lock only when ready to sign in
+   again. Verify the screen locks and Laddu exits.
+4. Separately enable browser controls. Exercise tab creation, switching
+   and confirmed closure. Check that Safari and existing tabs stay untouched.
 
 ### Windows verification
 
@@ -509,7 +583,7 @@ live site compatibility.
 - Built-in commands require registered phrases. Model answers can be inaccurate.
   Follow-up context is limited to one previous model exchange in RAM.
 - The OS may expose less RAM than the hardware label. Disk usage covers the
-  root filesystem on Linux or the current drive root on Windows.
+  root filesystem on Linux and macOS or the current drive root on Windows.
 - Battery information depends on hardware and OS support.
 - Wake mode expects a pause between the phrase and the command. A real room
   may produce false activations or missed detections. Tests used synthetic

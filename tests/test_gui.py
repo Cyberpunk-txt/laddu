@@ -404,3 +404,43 @@ def test_windows_voice_and_desktop_reply(
     audio.write.assert_called_once_with(b"Volume set to 35 percent.")
     widget.audio.process.finished.emit(0, QProcess.NormalExit)
     assert not widget.audio.action
+
+
+def test_macos_voice_and_desktop_reply(
+    audio: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from laddu.platforms import macos_desktop
+
+    monkeypatch.setattr(base, "os_name", lambda: "macOS")
+    monkeypatch.setattr(macos_desktop, "require_unlocked", Mock())
+    run = Mock(return_value="")
+    monkeypatch.setattr(macos_desktop, "_run", run)
+    widget = show(desktop_enabled=True)
+    widget.sound.click()
+    widget.mic.click()
+    audio.readAllStandardOutput.return_value = b"Set the volume to 35 percent."
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    wait_for(lambda: widget.task is None)
+    macos_desktop.require_unlocked.assert_called_once_with()
+    assert run.call_args.args == (
+        "/usr/bin/osascript",
+        "-e",
+        macos_desktop._SET_VOLUME,
+        "35",
+    )
+    audio.write.assert_called_once_with(b"Volume set to 35 percent.")
+    widget.audio.process.finished.emit(0, QProcess.NormalExit)
+    assert not widget.audio.action
+
+
+def test_macos_mic_denied(audio: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from laddu import voice
+
+    monkeypatch.setattr(voice, "sys", SimpleNamespace(platform="darwin"))
+    widget = show()
+    widget.wake.click()
+    widget.audio.process.finished.emit(1, QProcess.NormalExit)
+    assert "Privacy & Security > Microphone" in widget.status.text()
+    assert not widget.wake.isChecked() and not widget.audio.action

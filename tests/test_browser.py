@@ -142,7 +142,7 @@ def test_no_launch_for_history_or_close(app: Assistant) -> None:
 def test_locked_or_unavailable_desktop(app: Assistant, monkeypatch: pytest.MonkeyPatch):
     linux_desktop.require_unlocked.side_effect = base.DesktopError("locked")
     assert app.respond("open youtube").text == "locked"
-    monkeypatch.setattr(base, "os_name", lambda: "macOS")
+    monkeypatch.setattr(base, "os_name", lambda: "FreeBSD")
     assert "Linux" in app.respond("open google").text
     app.provider.assert_not_called()
     app.browser.session.perform.assert_not_called()

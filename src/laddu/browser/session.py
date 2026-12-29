@@ -13,6 +13,10 @@ def _environment() -> dict[str, str]:
         from laddu.platforms.windows_runtime import browser_environment
 
         return browser_environment()
+    if sys.platform == "darwin":
+        from laddu.platforms.macos_runtime import environment
+
+        return environment()
     allowed = (
         "HOME",
         "LANG",

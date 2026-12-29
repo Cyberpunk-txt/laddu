@@ -24,6 +24,9 @@ def isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         "laddu.platforms.windows_runtime.ollama_executable", lambda: "ollama"
     )
+    monkeypatch.setattr(
+        "laddu.platforms.macos_runtime.ollama_executable", lambda: "ollama"
+    )
     for field in Settings.model_fields:
         monkeypatch.delenv(field, raising=False)
         monkeypatch.delenv(field.upper(), raising=False)

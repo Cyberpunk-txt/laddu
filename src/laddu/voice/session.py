@@ -6,6 +6,7 @@ import sys
 from importlib.util import find_spec
 
 from laddu.core.command_router import MAX_COMMAND_LENGTH
+from laddu.voice import input_error
 from laddu.voice.models import models_ready
 
 RECORD_SECONDS = 4
@@ -48,15 +49,19 @@ def _run(action: str, *args: str, payload: bytes = b"", timeout: int) -> str:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired:
-        raise VoiceError(
-            "Audio operation timed out. Check your audio devices."
-        ) from None
+        message = "Audio operation timed out. Check your audio devices."
+        if action == "listen":
+            message = input_error(message)
+        raise VoiceError(message) from None
     except (OSError, subprocess.CalledProcessError):
         if action in ("listen", "transcribe"):
-            raise VoiceError(
+            message = (
                 "Could not recognize speech. Check your microphone, "
                 "PortAudio and Whisper model."
-            ) from None
+            )
+            if action == "listen":
+                message = input_error(message)
+            raise VoiceError(message) from None
         raise VoiceError(
             "Could not speak. Check your speakers, PortAudio and Sherpa-ONNX model."
         ) from None
@@ -75,7 +80,7 @@ def listen(audio: bytes | None = None) -> str:
 def validate_transcript(command: str) -> str:
     """Reject unclear, oversized or non-printable transcripts before routing."""
     if not command or not command.isprintable() or len(command) > MAX_COMMAND_LENGTH:
-        raise VoiceError("No clear command heard. Please try again.")
+        raise VoiceError(input_error("No clear command heard. Please try again."))
     return command
 
 

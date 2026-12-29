@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
-from laddu.voice import SAMPLE_RATE
+from laddu.voice import SAMPLE_RATE, input_error
 from laddu.voice.models import KWS_FILES, VAD, wake_models_ready
 
 FRAME = 512  # Silero expects 32 ms windows.
@@ -147,7 +147,9 @@ class WakeListener:
 
                 return self._listen(read, status)
         except (sd.PortAudioError, OSError, RuntimeError, ValueError):
-            raise WakeError("Check the default microphone and PortAudio.") from None
+            raise WakeError(
+                input_error("Check the default microphone and PortAudio.")
+            ) from None
 
     def _listen(
         self,

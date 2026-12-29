@@ -120,7 +120,7 @@ class BrowserSkill:
         if not self.enabled:
             return _message(_DISABLED)
         if base.os_name() not in desktop.SUPPORTED:
-            return _message("Browser automation requires Linux or Windows.")
+            return _message("Browser automation requires Linux, Windows or macOS.")
         if request.action in ("close", "quit"):
             if not self.session.running:
                 return _message("No Laddu browser is open.")

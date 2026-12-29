@@ -27,6 +27,7 @@ _MEDIA = {
 _RESERVED = re.compile(
     r"^(?:please )?(?:open|launch|run|execute|close|kill|delete|remove|sudo|"
     r"powershell|pwsh|cmd|wscript|cscript|rundll32|regedit|taskkill|"
+    r"osascript|applescript|tell application|do shell script|zsh|bash|"
     r"shutdown|shut down|power off|restart|reboot|log out|logout|suspend|"
     r"lock|unlock|confirm lock|desktop|mute|unmute|play|pause|resume|"
     r"next track|previous track|(?:set |increase |decrease )?(?:the )?"
@@ -80,13 +81,15 @@ class DesktopSkill:
         action = _action(phrase)
         lock = phrase in ("lock screen", "lock the screen", "lock my screen")
         if action is None and not lock:
-            if _RESERVED.match(phrase) or re.match(r"^(?:[a-z]:[\\/]|\\\\)", phrase):
+            if _RESERVED.match(phrase) or re.match(
+                r"^(?:[a-z]:[\\/]|\\\\|/|~/)", phrase
+            ):
                 return _message("Unsupported desktop command. Try 'desktop help'.")
             return None
         if not self.enabled:
             return _message(_DISABLED)
         if base.os_name() not in desktop.SUPPORTED:
-            return _message("Desktop controls require Linux or Windows.")
+            return _message("Desktop controls require Linux, Windows or macOS.")
         if lock:
             self._lock_until = self._clock() + 30
             return _message(

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sys
 from pathlib import Path
 
 MAX_ITEMS = 32
@@ -16,6 +17,10 @@ class MemoryUnavailable(Exception):
 def database_path() -> Path:
     if os.name == "nt":
         from laddu.platforms.windows_runtime import local_data
+
+        return local_data() / "Laddu" / "memory.sqlite3"
+    if sys.platform == "darwin":
+        from laddu.platforms.macos_runtime import local_data
 
         return local_data() / "Laddu" / "memory.sqlite3"
     root = Path(os.environ.get("XDG_DATA_HOME", ""))

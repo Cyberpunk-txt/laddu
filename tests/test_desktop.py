@@ -53,7 +53,7 @@ def test_opt_in_required(tools: Mock) -> None:
 def test_unsupported_os(
     assistant: Assistant, monkeypatch: pytest.MonkeyPatch, tools: Mock
 ) -> None:
-    monkeypatch.setattr(base, "os_name", lambda: "macOS")
+    monkeypatch.setattr(base, "os_name", lambda: "FreeBSD")
     assert "require Linux" in assistant.respond("open browser").text
     assert not tools.mock_calls
 

@@ -4,12 +4,16 @@ from types import ModuleType
 
 from laddu.platforms import base
 
-SUPPORTED = ("Linux", "Windows")
+SUPPORTED = ("Linux", "Windows", "macOS")
 _MINIMUM = {"volume": 0, "brightness": 5}
 
 
 def backend() -> ModuleType:
     system = base.os_name()
+    if system == "macOS":
+        from laddu.platforms import macos_desktop
+
+        return macos_desktop
     if system == "Windows":
         from laddu.platforms import windows_desktop
 
@@ -18,7 +22,7 @@ def backend() -> ModuleType:
         from laddu.platforms import linux_desktop
 
         return linux_desktop
-    raise base.DesktopError("Desktop controls require Linux or Windows.")
+    raise base.DesktopError("Desktop controls require Linux, Windows or macOS.")
 
 
 def read_level(control: str) -> str:

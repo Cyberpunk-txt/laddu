@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -48,6 +49,10 @@ def _server() -> Iterator[subprocess.Popen[bytes]]:
         executable = "ollama"
         if os.name == "nt":
             from laddu.platforms.windows_runtime import ollama_executable
+
+            executable = ollama_executable()
+        elif sys.platform == "darwin":
+            from laddu.platforms.macos_runtime import ollama_executable
 
             executable = ollama_executable()
         process = subprocess.Popen(

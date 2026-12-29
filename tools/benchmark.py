@@ -177,4 +177,6 @@ if __name__ == "__main__":
         )
         if args.mode != "qwen":
             os.environ["LOCALAPPDATA"] = home
+            if sys.platform == "darwin":
+                os.environ["HOME"] = home
         {"cli": cli, "voice": voice, "qwen": qwen, "gui": gui}[args.mode](args.runs)

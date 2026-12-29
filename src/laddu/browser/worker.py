@@ -199,7 +199,9 @@ async def serve(tabs: Tabs) -> None:
 async def main() -> None:
     with TemporaryDirectory(prefix="laddu-browser-") as home:
         env = {**os.environ, "HOME": home}
-        if sys.platform == "win32":
+        if sys.platform == "darwin":
+            env["CFFIXED_USER_HOME"] = home
+        elif sys.platform == "win32":
             env.update(USERPROFILE=home, APPDATA=home, LOCALAPPDATA=home)
         async with async_playwright() as api:
             browser = await api.chromium.launch(
