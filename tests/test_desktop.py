@@ -2,6 +2,7 @@
 
 import subprocess
 from pathlib import Path
+from threading import Event, current_thread
 from unittest.mock import Mock, call
 
 import pytest
@@ -134,8 +135,19 @@ def test_launch_failures_and_long_running_gui(
     tools.launch.assert_not_called()
     tools.launch.return_value.wait.return_value = 1
     assert "couldn't open" in assistant.respond("launch terminal").text
-    tools.launch.return_value.wait.side_effect = subprocess.TimeoutExpired("app", 0.1)
+    reaped = Event()
+    caller = current_thread()
+
+    def wait(timeout: float | None = None) -> int:
+        if timeout is not None:
+            raise subprocess.TimeoutExpired("app", timeout)
+        if current_thread() is not caller and current_thread().daemon:
+            reaped.set()
+        return 0
+
+    tools.launch.return_value.wait.side_effect = wait
     assert "Opening" in assistant.respond("launch terminal").text
+    assert reaped.wait(2)
 
 
 @pytest.mark.parametrize(
@@ -218,6 +230,25 @@ def test_read_and_step(
     assert expected in assistant.respond(f"What's the {control}?").text
     assistant.respond(step)
     assert tools.run.call_args.args[0][-1] == value
+
+
+@pytest.mark.parametrize("memory_enabled", [True, False])
+def test_spoken_level_queries_reach_desktop(tools: Mock, memory_enabled: bool) -> None:
+    ask = Assistant(
+        Settings(), desktop_enabled=True, memory_enabled=memory_enabled
+    ).respond
+    if memory_enabled:
+        ask("remember my volume is low")
+        ask("forget volume")
+    tools.run.side_effect = [
+        Mock(stdout=b"Volume: 0.40"),
+        Mock(stdout=b"dev,backlight,70,70%,100"),
+    ]
+    assert ask("What is my volume?").text == "Volume is 40 percent."
+    assert ask("What’s my brightness level?").text == "Brightness is 70 percent."
+    if memory_enabled:
+        assert "No matching" in ask("confirm forget").text
+        assert "low" in ask("recall volume").text
 
 
 @pytest.mark.parametrize("output", [b"true", b"", b"unknown"])

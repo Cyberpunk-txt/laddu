@@ -5,6 +5,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 MAX_COMMAND_LENGTH = 256
+# Exact device queries take precedence over the "what is my ..." memory alias.
+LEVEL_QUERY = re.compile(
+    r"(?:(?:what is|what's|check) (?:the |my )?)?(volume|brightness)(?: level)?"
+)
 # Reject credential-shaped values while allowing general questions about security.
 CREDENTIAL = re.compile(
     r"\bsk-[\w-]{8,}|(?:\d[ -]?){13,}|"

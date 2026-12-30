@@ -5,7 +5,12 @@ from collections.abc import Callable
 from functools import partial
 from time import monotonic
 
-from laddu.core.command_router import MAX_COMMAND_LENGTH, Command, normalize
+from laddu.core.command_router import (
+    LEVEL_QUERY,
+    MAX_COMMAND_LENGTH,
+    Command,
+    normalize,
+)
 from laddu.platforms import base, desktop
 
 _DISABLED = "Desktop controls are off. Restart Laddu with --desktop to enable them."
@@ -115,10 +120,7 @@ def _action(phrase: str) -> Command | None:
         return Command(
             ("mute",), lambda: desktop.backend().mute(phrase.startswith("mute"))
         )
-    if match := re.fullmatch(
-        r"(?:(?:what is|what's|check) (?:the |my )?)?(volume|brightness)(?: level)?",
-        phrase,
-    ):
+    if match := LEVEL_QUERY.fullmatch(phrase):
         return Command(("level",), partial(desktop.read_level, match[1]))
     if match := re.fullmatch(r"(volume|brightness) (up|down)", phrase):
         return Command(("adjust",), partial(desktop.adjust, match[1], match[2] == "up"))

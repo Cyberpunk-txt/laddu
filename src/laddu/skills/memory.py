@@ -5,7 +5,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from time import monotonic
 
-from laddu.core.command_router import MAX_COMMAND_LENGTH, SENSITIVE, Reply, normalize
+from laddu.core.command_router import (
+    LEVEL_QUERY,
+    MAX_COMMAND_LENGTH,
+    SENSITIVE,
+    Reply,
+    normalize,
+)
 from laddu.core.memory import MAX_KEY, MAX_VALUE, MemoryStore, MemoryUnavailable
 
 HELP = (
@@ -111,7 +117,7 @@ class MemorySkill:
         phrase = normalize(text)
         if pending and phrase in {"cancel", "yes", "no", "confirm"}:
             return Reply("Memory change cancelled.")
-        if not _RESERVED.match(phrase):
+        if not _RESERVED.match(phrase) or LEVEL_QUERY.fullmatch(phrase):
             return None
         if self.store is None:
             return Reply("Memory is off for this session.")

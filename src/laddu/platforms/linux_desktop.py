@@ -107,7 +107,11 @@ def open_target(target: str) -> str:
         if process.wait(timeout=0.1) != 0:
             raise DesktopError(f"I couldn't open {target}.")
     except subprocess.TimeoutExpired:
-        pass  # A GUI may run for the rest of the user's session.
+        # Reap this app even if Laddu never launches another subprocess.
+        # A blocking wait uses no polling and must not delay Laddu's exit.
+        from threading import Thread
+
+        Thread(target=process.wait, daemon=True).start()
     except OSError:
         raise DesktopError(f"I couldn't open {target}.") from None
     return f"Opening {target}."
