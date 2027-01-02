@@ -57,9 +57,7 @@ def main(action: str, *args: str) -> None:
         from laddu.voice.engines import transcribe
 
         samples = np.frombuffer(_payload(10 * SAMPLE_RATE * 4), dtype=np.float32)
-        # VAD trims silence. Pad short commands for Whisper's audio window.
-        padded = np.pad(samples, (SAMPLE_RATE // 4, SAMPLE_RATE))
-        sys.stdout.buffer.write(transcribe(padded).encode())
+        sys.stdout.buffer.write(transcribe(samples, vad_trimmed=True).encode())
     elif action == "speak":
         speak(_payload(16384).decode())
     else:

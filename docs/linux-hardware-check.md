@@ -40,3 +40,50 @@ worked. The screen was never locked. No audio, transcript or model
 changes were retained. The regression suite passed 371 tests and skipped
 two native macOS and Windows checks. No application defect was isolated
 that warranted a code change.
+
+## Paired replay
+
+On 2 January 2027, the internal mic captured eight four-second clips at
+20% gain, mono 16 kHz. No samples clipped. Gain returned to 100% after
+each recording. Both revision `e05d4ad` and the revised recognizers used
+the same clips in memory, offline. No command was executed. The recordings
+were discarded after the comparison.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| “Hey Laddu” detected | 0/3 | 2/3 |
+| False wakes on “Hey laptop” and four commands | 0/5 | 0/5 |
+| Direct commands matched | 2/4 | 3/4 |
+| Direct word errors | 4/14 (28.6%) | 2/14 (14.3%) |
+| Commands matched after wake-mode trimming | 2/4 | 3/4 |
+| Word errors after wake-mode trimming | 6/14 | 1/14 |
+| Median direct decode, including model load | 579 ms | 324 ms |
+| CPU time for 32 seconds of wake test input | 0.689 s | 0.645 s |
+| Resident memory after wake replay | 103.8 MB | 103.9 MB |
+| Peak resident memory through direct transcription | 202.1 MB | 200.0 MB |
+
+Both modes recovered “What time is it?” and kept matching “What is the
+brightness?” and “System info”. Both still missed “What is my volume?”.
+Scoring ignored case, extra whitespace and final punctuation. The two
+wake detections occurred 1.888 and 1.408 seconds from clip start. Silero
+identified speech in all eight clips. The wake-mode command test replayed
+the four commands separately through Silero capture and Whisper padding.
+It did not measure complete hands-free turns.
+
+The new settings reduce both keyword boost and threshold. A more aggressive
+threshold caught all three wakes but also triggered on “Hey laptop”.
+Whisper now uses a shorter window only for short, noisy commands with
+moderate speech contrast. The original full window remains preferable
+on clean input because short windows sometimes repeated words.
+
+As a separate check, one synthesized greeting at five playback rates
+and three start offsets yielded 9/15 detections before and 15/15 after.
+Neither version triggered on 24 unrelated synthesized phrases.
+Transcription matched 23/24 clean phrases and 22/24 mixed with the
+ends of the mic recordings in both versions.
+
+The mic clips helped select the settings. These small counts do not
+estimate accuracy for other speakers, rooms or gain levels. In particular,
+the earlier clipping at 100% gain remains a risk. Timing excludes recording
+and process startup. Memory includes the replay harness and loaded
+libraries. These figures describe single runs and vary with host load.

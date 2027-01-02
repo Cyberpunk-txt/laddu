@@ -486,7 +486,13 @@ The CLI had no idle children. The GUI ran with browser controls enabled
 and no browser open. Refresh timing measures updating controls without
 repainting. The voice benchmark synthesizes “What time is it?” and checks
 the transcript. It excludes physical recording and playback. Shorter
-Whisper windows caused repeated words in trials, so the full window remains.
+Whisper windows caused repeated words in clean speech trials. The full window
+remains the default. For 1–4 seconds of audio, Laddu estimates the 20th and
+95th percentiles of 20 ms frame RMS before adding any padding. If the lower
+level is at least 0.005 and the higher level is 2–4 times that, it uses
+512 audio context positions and the cue “What is the question?” for a single
+decode. The cue contains no command. No transcript correction or extra
+inference pass runs.
 
 Qwen answered a fixed question about France's capital with a fresh local
 server each time. RSS was sampled about every 50 ms and includes shared
@@ -539,10 +545,13 @@ test excludes physical device overhead. These figures exclude uv and the
 temporary transcription and playback processes. Noise and speech increase CPU
 use. Measurements vary with host load.
 
-The keyword decoder uses 24 active paths, a boost of 2.0 and a threshold of
+The earlier keyword decoder used 24 active paths, a boost of 2.0 and a threshold of
 0.12. During tuning, it detected 14 of 15 synthesized “Hey Laddu” samples
 with varying pronunciation and rejected five unrelated samples. These clips
 helped select the settings and do not measure real-world accuracy.
+The [internal microphone comparison](linux-hardware-check.md#paired-replay)
+led to a boost of 1.25 and threshold of 0.08 with the same 24 paths and
+single-threaded Silero and Sherpa models.
 
 ### Language model measurements
 

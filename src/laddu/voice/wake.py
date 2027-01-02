@@ -45,8 +45,10 @@ class WakeListener:
             keywords_file=str(KEYWORDS),
             num_threads=1,
             provider="cpu",
-            keywords_score=2.0,
-            keywords_threshold=0.12,
+            # A weaker boost lets competing pronunciations survive the beam.
+            # Lowering the threshold alone also admitted "Hey laptop" in trials.
+            keywords_score=1.25,
+            keywords_threshold=0.08,
             max_active_paths=24,
         )
         config = sherpa.VadModelConfig(

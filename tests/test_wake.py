@@ -174,15 +174,27 @@ def test_real_wake_and_transcription(monkeypatch: pytest.MonkeyPatch) -> None:
         partial(sherpa.OfflineTtsVitsModelConfig, noise_scale=0, noise_scale_w=0),
     )
     phrase, rate = synthesize("Hey Laddu!")
+    near_miss, _ = synthesize("Hey laptop.")
     question, _ = synthesize("What time is it?")
     silence = np.zeros(rate, dtype=np.float32)
-    audio = np.concatenate(
-        [silence, question, silence, phrase, silence, question, silence]
-    )
-    chunks = iter(
-        memoryview(audio[i : i + wake.FRAME])
-        for i in range(0, len(audio) - wake.FRAME, wake.FRAME)
-    )
+
+    def frames(*parts):
+        audio = np.concatenate(parts)
+        return iter(
+            memoryview(audio[i : i + wake.FRAME])
+            for i in range(0, len(audio) - wake.FRAME + 1, wake.FRAME)
+        )
+
+    negative = frames(silence, near_miss, silence, question, silence)
+    with pytest.raises(StopIteration):
+        detector._wait(negative.__next__)
+
+    # A slightly faster, higher-pitched greeting used to miss the wake word.
+    faster = np.interp(
+        np.arange(0, len(phrase), 1.05), np.arange(len(phrase)), phrase
+    ).astype(np.float32)
+    detector._wait(frames(silence[: int(rate * 0.7)], faster, silence).__next__)
+    chunks = frames(silence, question, silence, phrase, silence, question, silence)
     detector._wait(chunks.__next__)
     command = detector._command(chunks.__next__)
     assert command
