@@ -45,9 +45,9 @@ class WakeListener:
             keywords_file=str(KEYWORDS),
             num_threads=1,
             provider="cpu",
-            # A weaker boost lets competing pronunciations survive the beam.
-            # Lowering the threshold alone also admitted "Hey laptop" in trials.
-            keywords_score=1.25,
+            # A smaller per-token boost reduced false matches on "Hey ladder"
+            # and "Laddu" alone without lowering the confidence threshold.
+            keywords_score=0.85,
             keywords_threshold=0.08,
             max_active_paths=24,
         )

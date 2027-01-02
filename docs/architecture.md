@@ -552,6 +552,9 @@ helped select the settings and do not measure real-world accuracy.
 The [internal microphone comparison](linux-hardware-check.md#paired-replay)
 led to a boost of 1.25 and threshold of 0.08 with the same 24 paths and
 single-threaded Silero and Sherpa models.
+The [follow-up wake test](linux-hardware-check.md#wake-word-follow-up)
+reduced the boost to 0.85. The threshold, path count, keyword spellings
+and models stayed unchanged.
 
 ### Language model measurements
 

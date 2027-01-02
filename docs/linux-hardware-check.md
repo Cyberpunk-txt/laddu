@@ -87,3 +87,42 @@ estimate accuracy for other speakers, rooms or gain levels. In particular,
 the earlier clipping at 100% gain remains a risk. Timing excludes recording
 and process startup. Memory includes the replay harness and loaded
 libraries. These figures describe single runs and vary with host load.
+
+## Wake word follow-up
+
+On 2 January 2027, the same laptop captured 16 new 3.2-second clips at
+20% gain, mono 16 kHz. There was no clipping. The gain returned to 100%
+after each prompt. All recordings stayed in memory and were discarded.
+The test ran only the wake detector, with no command execution.
+
+Revision `58a763d` used a keyword boost of 1.25. The new value is 0.85.
+Both versions used a threshold of 0.08, 24 active paths, the same local
+models and one thread per detector.
+
+| Replay measure | Before | After |
+| --- | ---: | ---: |
+| “Hey Laddu” detected within the clip | 6/8 | 7/8 |
+| Same clips with 1.024 s of extra silence | 7/8 | 7/8 |
+| False wakes on spoken alternatives | 0/8 | 0/8 |
+| Synthesized greeting at five rates and three start offsets | 15/15 | 15/15 |
+| False wakes on 64 synthesized phrases | 3/64 | 0/64 |
+| False wakes on 24 additional phrases at two speeds | 0/48 | 0/48 |
+| Median CPU seconds for the 16 unmodified clips | 1.278 | 1.266 |
+| Peak replay process RSS including test code | 96.8 MB | 96.8 MB |
+
+The first eight clips guided initial tuning. A longer wait for the keyword
+to finish pushed one detection beyond the end of a later clip. The final
+choice used results from both halves, so the mic scores are tuning results.
+Each clip counts once, even if it contained multiple bursts of speech.
+One wake moved from 3.584 to 1.088 seconds after recording began. The
+other six shared detections had unchanged timestamps. One clip still
+missed. These timings include the speaker's reaction time.
+
+The spoken alternatives included “Hey laptop” twice, “Hey lady”, “Hey
+buddy”, “Hey Larry”, “Hey ladder”, “The weather is nice” and “Hello there”.
+The original synthetic false wakes were “Hey ladder”, “Hey, let us go”
+and “Laddu” alone. The last 48 synthetic checks used new phrases after
+tuning. These short tests cannot establish a false wake rate per hour.
+CPU and memory figures cover three fresh processes per version, with model
+loading excluded from CPU timing. The small CPU difference is within run
+variation.

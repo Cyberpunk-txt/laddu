@@ -189,6 +189,13 @@ def test_real_wake_and_transcription(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(StopIteration):
         detector._wait(negative.__next__)
 
+    # Previous keyword boosting accepted these even without the full greeting.
+    for text in ("Hey ladder.", "Hey, let us go.", "Laddu."):
+        other, _ = synthesize(text)
+        negative = frames(silence[: int(rate * 0.7)], other, silence)
+        with pytest.raises(StopIteration):
+            detector._wait(negative.__next__)
+
     # A slightly faster, higher-pitched greeting used to miss the wake word.
     faster = np.interp(
         np.arange(0, len(phrase), 1.05), np.arange(len(phrase)), phrase
