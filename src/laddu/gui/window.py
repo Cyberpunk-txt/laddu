@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from laddu.core.assistant import Assistant
 from laddu.core.command_router import MAX_COMMAND_LENGTH
-from laddu.gui.art import icon, switch
+from laddu.gui.art import switch
 from laddu.gui.tasks import Audio, CommandTask
 from laddu.gui.view import View
 from laddu.voice import session
@@ -27,9 +27,7 @@ class Window(View):
         )
         self.assistant = assistant
         # Render each state once per window, including during wake transitions.
-        self._mic_icons = (self.mic.icon(), icon("stop", "white"))
         self._wake_icons = (switch(False), switch(True))
-        self._sound_icons = (self.sound.icon(), icon("sound"))
         self.set_name(assistant.memory.name)
         self.memory_button.setVisible(assistant.memory.store is not None)
         self.browser_button.clicked.connect(self._browser_menu)

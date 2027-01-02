@@ -21,7 +21,7 @@ from PySide6.QtCore import QProcess, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from laddu.gui import window  # noqa: E402
+from laddu.gui import theme, view, window  # noqa: E402
 from laddu.gui.window import Window  # noqa: E402
 
 
@@ -36,7 +36,14 @@ def app() -> Iterator[QApplication]:
 
 @pytest.fixture(autouse=True)
 def isolated(app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from PySide6.QtCore import QSettings
+
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        theme,
+        "preferences",
+        lambda: QSettings(str(tmp_path / "ui.ini"), QSettings.IniFormat),
+    )
     for field in Settings.model_fields:
         monkeypatch.delenv(field.upper(), raising=False)
         monkeypatch.delenv(field, raising=False)
@@ -257,6 +264,61 @@ def test_keyboard_only_start_has_no_audio_process_or_transcript() -> None:
     assert document.lastBlock().blockFormat().alignment() & Qt.AlignLeft
 
 
+def test_theme_default_toggle_and_restore_without_memory() -> None:
+    widget = show(memory_enabled=False)
+    assert widget.theme is theme.LIGHT
+    assert not widget.preferences.contains("theme")
+    assert widget.theme_button.accessibleName() == "Switch to dark theme"
+    assert not widget.theme_button.icon().isNull()
+    widget.entry.setText("draft")
+    QTest.keyClick(widget.theme_button, Qt.Key_Space)
+    assert widget.theme is theme.DARK
+    assert widget.theme_button.accessibleName() == "Switch to light theme"
+    assert widget.entry.text() == "draft"
+    assert widget.pages.count() == 1
+    assert not widget.findChildren(QProcess)
+    widget.close()
+    reopened = show()
+    assert reopened.theme is theme.DARK
+    assert reopened.palette().window().color().name() == theme.DARK.background
+    reopened.theme_button.click()
+    assert reopened.preferences.value("theme") == "light"
+    assert reopened.palette().window().color().name() == theme.LIGHT.background
+    reopened.preferences.setValue("theme", "invalid")
+    assert show().theme is theme.LIGHT
+
+
+def test_switch_theme_preserves_transcript_and_confirmation() -> None:
+    widget = show()
+    enter(widget, "remember my color is blue")
+    enter(widget, "clear memories")
+    assert widget.confirm.isVisible()
+    original = widget.chat.toPlainText()
+    document = widget.chat.document()
+    for colors in (theme.DARK, theme.LIGHT):
+        widget.theme_button.click()
+        assert widget.chat.toPlainText() == original
+        assert widget.confirm.text() == "Confirm clear"
+        for index, color in [(0, colors.muted), (2, colors.accent)]:
+            title = document.findBlockByNumber(index).begin().fragment()
+            assert title.charFormat().foreground().color().name() == color
+    widget.cancel.click()
+    wait_for(lambda: widget.task is None)
+    assert "cancelled" in widget.chat.toPlainText()
+
+
+def test_theme_does_not_restart_wake_or_disable_speech(audio: Mock) -> None:
+    widget = show()
+    widget.sound.click()
+    widget.wake.click()
+    widget.theme_button.click()
+    assert widget.audio.action == "wake"
+    assert widget.mic.isChecked() and widget.sound.isChecked()
+    assert widget.mic.icon().cacheKey() == widget._mic_icons[1].cacheKey()
+    assert widget.sound.icon().cacheKey() == widget._sound_icons[1].cacheKey()
+    audio.start.assert_called_once()
+
+
 def test_wake_model_configuration_and_private_errors(
     monkeypatch: pytest.MonkeyPatch, audio: Mock
 ) -> None:
@@ -376,7 +438,7 @@ def test_offline_gui_and_reused_icons(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Offline" in widget.findChild(QLabel, "provider").text()
     assert not widget.browser_button.isVisible()
     assert not widget.notice.isVisible()
-    monkeypatch.setattr(window, "icon", lambda *args: pytest.fail("re-render"))
+    monkeypatch.setattr(view, "icon", lambda *args: pytest.fail("re-render"))
     monkeypatch.setattr(window, "switch", lambda *args: pytest.fail("re-render"))
     enter(widget, "open browser")
     assert "offline" in widget.chat.toPlainText()

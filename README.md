@@ -175,6 +175,9 @@ uv run --extra gui --extra voice python -m laddu.voice.models --wake
 .venv/bin/python -m laddu --gui --desktop --llm off
 ```
 
+- Use the moon or sun button at the top right to switch between **light**
+  and **dark** themes. Laddu starts in light mode and remembers your choice
+  locally, even with `--no-memory`. Clearing chat or memories leaves it unchanged.
 - Type a command and press **Enter**, click a shortcut, or open **Commands**.
 - Click the **microphone** to record one four-second command. Select **Read
   aloud** to hear replies. The `--voice` flag starts with spoken replies enabled.

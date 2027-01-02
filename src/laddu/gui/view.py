@@ -24,49 +24,9 @@ from PySide6.QtWidgets import (
 )
 
 from laddu.core.config import Settings
+from laddu.gui import theme
 from laddu.gui.art import MASCOT, ORANGE, icon
 from laddu.skills.greetings import hello
-
-_STYLE = """
-QWidget { color: #302b28; font-size: 15px; }
-#window { background: #fcfaf7; }
-#header { border-bottom: 1px solid #eae5df; }
-#brand { font-size: 21px; font-weight: 700; }
-#name { font-size: 34px; font-weight: 700; }
-#prompt { font-size: 18px; color: #766f68; }
-#muted, #status, #provider, #notice { font-size: 13px; color: #706962; }
-QMenu { background: #fffdfa; border: 1px solid #e5dfd8; padding: 5px; }
-QMenu::item { padding: 8px 22px 8px 12px; border-radius: 6px; }
-QMenu::item:selected { background: #ffebdd; color: #b43d12; }
-QPushButton#choice { border: 1px solid #ded7d0; border-radius: 14px;
-                      padding: 6px 14px; background: #ffffff; }
-QPushButton#choice:hover { background: #f5eee7; }
-QPushButton#confirm { background: #be451d; color: white; border-radius: 14px;
-                       padding: 6px 14px; }
-QPushButton#confirm:hover { background: #a43d19; }
-#notice { color: #a43d19; }
-#status { color: #ac4219; font-weight: 600; }
-QPushButton { background: transparent; border: 1px solid transparent;
-              border-radius: 9px; padding: 7px; font-size: 14px; }
-QPushButton#chip { border-color: #e5dfd8; background: #fff;
-                    border-radius: 19px; padding: 9px 15px; }
-QPushButton:hover, QPushButton#chip:hover { background: #f5eee7; }
-QPushButton:checked { color: #b43d12; background: #ffebdd; }
-QPushButton:focus, QPushButton#chip:focus { border-color: #f38c5b; }
-QPushButton:disabled { color: #978e87; }
-#composer { border: 1px solid #ded7d0; background: white; border-radius: 24px; }
-QLineEdit { background: transparent; font-size: 17px; border: none;
-            selection-background-color: #ffdec4; selection-color: #302b28; }
-QPushButton#send, QPushButton#mic { padding: 0; border-radius: 21px; }
-QPushButton#send { background: #ed5c25; }
-QPushButton#send:hover { background: #d64a18; }
-QPushButton#send:disabled { background: #ede9e5; }
-QPushButton#mic { background: #ffede1; }
-QPushButton#mic:hover { background: #ffdeca; }
-QPushButton#mic:checked { background: #bf3e20; }
-QTextEdit { border: none; background: transparent; font-size: 16px;
-               selection-background-color: #ffdec4; selection-color: #302b28; }
-"""
 
 
 def label(text: str, name: str) -> QLabel:
@@ -75,8 +35,8 @@ def label(text: str, name: str) -> QLabel:
     return result
 
 
-def button(title: str, symbol: str, color: str = "#544f4a") -> QPushButton:
-    result = QPushButton(icon(symbol, color), " " + title if title else "")
+def button(title: str = "") -> QPushButton:
+    result = QPushButton(" " + title if title else "")
     result.setIconSize(QSize(18, 18))
     result.setCursor(Qt.PointingHandCursor)
     result.setAutoDefault(False)
@@ -93,7 +53,11 @@ class View(QWidget):
         self.setObjectName("window")
         self.setWindowTitle(settings.assistant_name)
         self.setWindowIcon(icon("wave", ORANGE))
-        self.setStyleSheet(_STYLE)
+        self.preferences = theme.preferences()
+        self.theme = (
+            theme.DARK if self.preferences.value("theme") == "dark" else theme.LIGHT
+        )
+        self.setStyleSheet(self.theme.stylesheet())
         self.resize(850, 650)
         self.setMinimumSize(570, 560)
         layout = QVBoxLayout(self)
@@ -136,11 +100,11 @@ class View(QWidget):
         body.addLayout(choices)
         body.addWidget(self._composer(settings))
         footer = QHBoxLayout()
-        self.help = button("Commands", "commands")
+        self.help = button("Commands")
         footer.addWidget(self.help)
-        self.memory_button = button("Memory", "bookmark")
+        self.memory_button = button("Memory")
         footer.addWidget(self.memory_button)
-        self.clear = button("Clear chat", "clear")
+        self.clear = button("Clear chat")
         self.clear.hide()
         footer.addWidget(self.clear)
         footer.addStretch()
@@ -150,13 +114,59 @@ class View(QWidget):
         )
         footer.addWidget(controls)
         body.addLayout(footer)
+        self._theme_icons()
         self.entry.setFocus()
+
+    def _theme_icons(self) -> None:
+        colors = self.theme
+        dark = colors is theme.DARK
+        action = "Switch to light theme" if dark else "Switch to dark theme"
+        self.theme_button.setToolTip(action)
+        self.theme_button.setAccessibleName(action)
+        self.theme_button.setIcon(icon("sun" if dark else "moon", colors.icon))
+        self.help.setIcon(icon("commands", colors.icon))
+        self.memory_button.setIcon(icon("bookmark", colors.icon))
+        self.clear.setIcon(icon("clear", colors.icon))
+        self.browser_button.setIcon(icon("globe", colors.icon))
+        self.shortcuts[0].setIcon(icon("clock", colors.accent))
+        self.shortcuts[1].setIcon(icon("chip", colors.green))
+        self.shortcuts[2].setIcon(icon(self._third_icon, colors.purple))
+        # Keep voice transitions cheap, even while wake listening is active.
+        self._mic_icons = (icon("mic", colors.accent), icon("stop", "white"))
+        self._sound_icons = (icon("silent", colors.icon), icon("sound", colors.accent))
+        self.mic.setIcon(self._mic_icons[self.mic.isChecked()])
+        self.sound.setIcon(self._sound_icons[self.sound.isChecked()])
+
+    def _toggle_theme(self) -> None:
+        dark = self.theme is theme.LIGHT
+        self.theme = theme.DARK if dark else theme.LIGHT
+        self.setStyleSheet(self.theme.stylesheet())
+        self._theme_icons()
+        if self.pages.count() > 1:
+            self._recolor_titles()
+        self.preferences.setValue("theme", "dark" if dark else "light")
+
+    def _recolor_titles(self) -> None:
+        # Edit only the speaker labels. Keep text, selection and scroll position.
+        document = self.chat.document()
+        block = document.firstBlock()
+        while block.isValid():
+            if block.userState() in (0, 1):
+                cursor = QTextCursor(block)
+                cursor.select(QTextCursor.BlockUnderCursor)
+                style = QTextCharFormat()
+                style.setForeground(self._title_color(bool(block.userState())))
+                cursor.mergeCharFormat(style)
+            block = block.next()
+
+    def _title_color(self, user: bool) -> QColor:
+        return QColor(self.theme.muted if user else self.theme.accent)
 
     def _header(self, settings: Settings, browser: bool) -> QWidget:
         header = QFrame(objectName="header")
         row = QHBoxLayout(header)
         row.setContentsMargins(24, 15, 24, 15)
-        row.setSpacing(12)
+        row.setSpacing(8)
         logo = QLabel()
         logo.setPixmap(icon("wave", ORANGE).pixmap(30, 30))
         row.addWidget(logo)
@@ -183,14 +193,14 @@ class View(QWidget):
             title = "Offline" if settings.llm_provider == "off" else "Offline · Qwen"
         row.addWidget(label(title, "provider"))
         row.addStretch()
-        self.browser_button = button("", "globe")
+        self.browser_button = button()
         self.browser_button.setAccessibleName("Browser controls")
         self.browser_button.setToolTip(
             "Browser controls · Searches go to the named site"
         )
         self.browser_button.setVisible(browser)
         row.addWidget(self.browser_button)
-        self.sound = button("Read aloud", "silent")
+        self.sound = button("Read aloud")
         self.sound.setCheckable(True)
         self.sound.setToolTip("Speak replies using the local voice model")
         row.addWidget(self.sound)
@@ -200,6 +210,11 @@ class View(QWidget):
         self.wake.setCursor(Qt.PointingHandCursor)
         self.wake.setIconSize(QSize(32, 18))
         row.addWidget(self.wake)
+        self.theme_button = button()
+        self.theme_button.setObjectName("theme")
+        self.theme_button.setFixedSize(34, 34)
+        self.theme_button.clicked.connect(self._toggle_theme)
+        row.addWidget(self.theme_button)
         return header
 
     def _home(self, settings: Settings, desktop: bool) -> QWidget:
@@ -227,12 +242,11 @@ class View(QWidget):
         shortcuts.setSpacing(10)
         shortcuts.addStretch()
         self.shortcuts = [
-            button("Time", "clock", "#ca5a23"),
-            button("System info", "chip", "#30866c"),
-            button("Desktop help", "screen", "#7163ac")
-            if desktop
-            else button("Date", "calendar", "#7163ac"),
+            button("Time"),
+            button("System info"),
+            button("Desktop help" if desktop else "Date"),
         ]
+        self._third_icon = "screen" if desktop else "calendar"
         for item in self.shortcuts:
             item.setObjectName("chip")
             shortcuts.addWidget(item)
@@ -260,8 +274,9 @@ class View(QWidget):
             if settings.llm_provider == "off"
             else "Ask a question or type a command…"
         )
-        self.mic = button("", "mic", "#c74a19")
-        self.send = button("", "up", "#ffffff")
+        self.mic = button()
+        self.send = button()
+        self.send.setIcon(icon("up", "white"))
         for item, name, title in (
             (self.mic, "mic", "Record a command"),
             (self.send, "send", "Send command"),
@@ -304,8 +319,9 @@ class View(QWidget):
         title = QTextCharFormat()
         title.setFontWeight(QFont.Bold)
         title.setFontPointSize(10)
-        title.setForeground(QColor("#716960" if user else "#c64718"))
+        title.setForeground(self._title_color(user))
         cursor.insertText(author, title)
+        cursor.block().setUserState(int(user))
         block.setTopMargin(5)
         cursor.insertBlock(block)
         cursor.insertText(text.replace("\n", "\u2028"), QTextCharFormat())

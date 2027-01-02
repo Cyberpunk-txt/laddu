@@ -53,6 +53,7 @@ startup side effects.
 | `platforms/macos_runtime.py` | Resolve Application Support and Ollama paths, filter child environments and provide microphone guidance. |
 | `gui/window.py` | Coordinate keyboard, microphone, wake, playback, errors and closing. |
 | `gui/view.py` | Build the Qt Widgets layout and display a bounded plain-text transcript. |
+| `gui/theme.py` | Define light and dark colors, widget styles and the local theme preference. |
 | `gui/art.py`, `gui/laddu.svg` | Supply local icons and the home screen illustration. |
 | `gui/tasks.py` | Dispatch one command on a temporary thread or one audio stage through Qt process pipes. |
 
@@ -63,6 +64,11 @@ binding. The window uses Qt Widgets and a steady text caret to avoid periodic
 repaints. The transcript and audio transport are created on first use. System
 skills import psutil on demand. Each window reuses the six microphone,
 wake and playback icons across control refreshes.
+
+The header toggle applies a theme to the current window and updates speaker
+labels in place. Qt stores the choice as `theme` in the user's Laddu settings
+through `QSettings`. It defaults to light. This preference is independent
+of SQLite, the assistant's context and the OS theme.
 
 All widget access stays on the Qt event thread. A command temporarily disables
 submission and calls the shared `Assistant.respond` on a `QThread`. Once it

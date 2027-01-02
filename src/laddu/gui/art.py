@@ -1,4 +1,4 @@
-"""Local vector artwork for light, high-DPI Qt widgets."""
+"""Local vector artwork for high-DPI Qt widgets."""
 
 from pathlib import Path
 
@@ -7,6 +7,9 @@ from PySide6.QtGui import QIcon, QPixmap
 MASCOT = Path(__file__).with_name("laddu.svg")
 ORANGE = "#ed5c25"
 _PATHS = {
+    "moon": "M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z",
+    "sun": "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2"
+    "M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
     "globe": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18"
     "M12 3C6 8 6 16 12 21C18 16 18 8 12 3",
     "bookmark": "M6 3h12v18l-6-4-6 4z",

@@ -8,7 +8,7 @@
       <stop stop-color="#504960"/><stop offset="1" stop-color="#282434"/>
     </linearGradient>
   </defs>
-  <ellipse cx="120" cy="149" rx="53" ry="5" fill="#f0e7da"/>
+  <ellipse cx="120" cy="149" rx="53" ry="5" fill="#7c3900" opacity=".1"/>
   <path d="M63 93C53 -13 187 -13 177 93" stroke="#322c3c" stroke-width="11" fill="none"/>
   <path d="M66 46Q79 13 118 12" stroke="#6e657a" stroke-width="3" stroke-linecap="round" fill="none"/>
   <path d="M120 33C129 31 136 34 142 37Q155 39 161 49Q171 55 173 68Q180 80 175 97Q175 112 164 125Q158 135 145 138Q135 145 120 144Q106 146 95 139Q78 135 73 122Q64 115 64 98Q59 84 65 72Q65 59 78 50Q83 40 98 38Q109 31 120 33Z" fill="url(#gold)"/>
