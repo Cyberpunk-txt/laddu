@@ -8,43 +8,68 @@ through Ollama or opt in to the OpenAI API. Text mode needs no speech models.
 [standalone guide](docs/release.md) for startup, optional downloads, native
 checks and checksum verification. No public release has been published.
 
-## Run
+## Install from source
 
-From the project root with [uv](https://docs.astral.sh/uv/) installed, run
+Start with the source files, then choose your platform. These instructions
+have been tested on Omarchy Linux (Arch-based). Native verification is
+pending on the other systems.
 
-```bash
-uv sync
-uv run python -m laddu
+### Get the source
+
+If you already have the project, open a terminal in the folder containing
+`pyproject.toml` and `uv.lock`. Otherwise, download and extract the ZIP from
+the [Laddu repository](https://github.com/Cyberpunk-txt/laddu) using
+**Code → Download ZIP**, or use Git in PowerShell or a terminal.
+
+```sh
+git clone https://github.com/Cyberpunk-txt/laddu.git
+cd laddu
 ```
 
-The first sync may need internet access for Python and packages. Once installed,
-use `uv run --offline python -m laddu` to prevent uv from accessing the network.
-On Linux and macOS, `.venv/bin/python -m laddu` runs the installed app directly and
-saves the memory used by the uv launcher.
+Run the commands for your OS from this folder as a regular user. Stay
+online for initial setup. [uv](https://docs.astral.sh/uv/getting-started/installation/)
+can download Python 3.12 and creates a local `.venv`. Speech setup downloads
+about 71 MB of models to `.models/`. Keep both folders with the project.
+
+**Choose one installation** for your OS. Keyboard mode uses the least RAM.
+The desktop option includes the window, microphone, speech output and wake
+word. On an 8 GB PC, start with the microphone button and enable **Hey Laddu**
+only when needed. Both options work offline without an API key or Ollama.
+
+| Setup guide | Target systems |
+| --- | --- |
+| [Windows](#windows-setup) | Windows 10 or 11, x64 |
+| [macOS](#macos-setup) | macOS 14 or later, Apple Silicon or Intel |
+| [Linux](#linux-setup) | x86-64 desktops running Arch Linux, Manjaro, Ubuntu, Debian, Linux Mint, Pop!_OS, Fedora or openSUSE |
 
 ## Windows setup
 
-Target systems are Windows 10 and 11 x64 with Python 3.12. Use PowerShell
-from the project root as a regular user. The first sync needs internet access.
-For keyboard input with local desktop controls, run
+Open PowerShell. If `uv --version` fails, install uv with WinGet, then
+reopen PowerShell in the project folder. If WinGet is unavailable, use
+the [Windows installer instructions](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```powershell
-uv sync --locked
-.\.venv\Scripts\python.exe -m laddu --offline --llm off --desktop
+winget install --id=astral-sh.uv -e
 ```
 
-For the GUI, speech and wake word, install the optional packages and
-download the speech models once. The last command works offline without
-an Ollama installation.
+**Keyboard only**
 
 ```powershell
-uv sync --locked --extra gui --extra voice
+uv sync --locked --no-dev
+.\.venv\Scripts\python.exe -m laddu --offline --llm off
+```
+
+**Desktop with voice**
+
+```powershell
+uv sync --locked --no-dev --extra gui --extra voice
 .\.venv\Scripts\python.exe -m laddu.voice.models --wake
-.\.venv\Scripts\python.exe -m laddu --gui --desktop --offline --llm off --wake
+.\.venv\Scripts\python.exe -m laddu --gui --desktop --offline --llm off
 ```
 
-Allow desktop microphone access in Windows settings for voice input.
-Omit `--wake` for lower idle memory and use the microphone button on demand.
+Allow desktop apps to access your microphone in Windows settings if you
+want voice input. Continue to [Check your installation](#check-your-installation).
+
 For local AI, install [Ollama](https://ollama.com/download/windows), start it,
 run `ollama pull qwen2.5:1.5b` once while connected, then omit `--llm off`.
 Laddu can start a temporary server from the standard per-user or Program
@@ -54,7 +79,7 @@ For online browser automation, install Playwright's Chromium separately.
 This example enables browser controls and leaves cloud AI off.
 
 ```powershell
-uv sync --locked --all-extras
+uv sync --locked --no-dev --all-extras
 .\.venv\Scripts\python.exe -m playwright install --no-shell chromium
 .\.venv\Scripts\python.exe -m laddu --gui --desktop --browser --llm off
 ```
@@ -65,33 +90,34 @@ covers native tests and device limitations.
 
 ## macOS setup
 
-Target macOS 14 or later with Python 3.12. Use Terminal in the project
-root as a regular user. For the lightest setup on an 8 GB Mac, install
-only the core and use keyboard input.
+Open Terminal. If `uv --version` works, skip the installer. To install uv,
+use the [macOS standalone installer](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer)
+or run this command if you have Homebrew.
 
 ```bash
-uv sync --locked
-.venv/bin/python -m laddu --offline --llm off --desktop
+brew install uv
 ```
 
-For a window with voice input, install the optional packages and download
-the models once while connected. On Intel Macs, the locked Whisper package
-needs a [source build](https://github.com/absadiki/pywhispercpp/blob/main/setup.py).
-Install Apple's Command Line Tools with `xcode-select --install` if missing.
-The build below limits compilation to two jobs. For a keyboard-only window,
-omit `--extra voice` and the model download.
+**Keyboard only**
 
 ```bash
-CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --extra gui --extra voice
+uv sync --locked --no-dev
+.venv/bin/python -m laddu --offline --llm off
+```
+
+**Desktop with voice**
+
+On Intel Macs, the locked Whisper package needs a
+[source build](https://github.com/absadiki/pywhispercpp/blob/main/setup.py).
+If Apple's Command Line Tools are missing, run `xcode-select --install`
+and finish the installer first. The following commands work from the
+project folder and limit compilation to two jobs.
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --no-dev --extra gui --extra voice
 .venv/bin/python -m laddu.voice.models --wake
-.venv/bin/python -m laddu --gui --offline --llm off --desktop
+.venv/bin/python -m laddu --gui --desktop --offline --llm off
 ```
-
-Use the microphone button on demand, or add `--wake` for “Hey Laddu”.
-For offline questions, install [Ollama](https://ollama.com/download/mac),
-run `ollama pull qwen2.5:1.5b` once while connected and omit `--llm off`.
-Start Ollama yourself if it lives outside Applications or Homebrew's
-standard paths.
 
 In **System Settings → Privacy & Security**, check access for the app
 that launched Laddu, such as Terminal. Grant only what you use.
@@ -101,11 +127,17 @@ that launched Laddu, such as Terminal. Grant only what you use.
 - **Accessibility** allows System Events to send the lock shortcut. If you
   prefer to leave this off, lock the Mac manually with Control-Command-Q.
 
+Continue to [Check your installation](#check-your-installation).
+For offline questions, install [Ollama](https://ollama.com/download/mac),
+run `ollama pull qwen2.5:1.5b` once while connected and omit `--llm off`.
+Start Ollama yourself if it lives outside Applications or Homebrew's
+standard paths.
+
 For optional online browser automation, add Playwright and its Chromium.
 This example keeps the voice and GUI extras installed.
 
 ```bash
-CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --all-extras
+CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --no-dev --all-extras
 .venv/bin/python -m playwright install --no-shell chromium
 .venv/bin/python -m laddu --gui --browser --desktop --llm off
 ```
@@ -113,9 +145,101 @@ CMAKE_BUILD_PARALLEL_LEVEL=2 uv sync --locked --all-extras
 See the [macOS verification checklist](docs/architecture.md#macos-verification)
 for native tests, device limitations and resource measurements.
 
+## Linux setup
+
+For keyboard input alone, skip
+to [Install and run on Linux](#install-and-run-on-linux). For the desktop
+window and voice, use a graphical desktop with working audio and glibc 2.34
+or newer, as required by the locked x86-64 PySide6 wheel. Check your version
+with `getconf GNU_LIBC_VERSION`.
+
+Run **only the block for your distribution** to install PortAudio and
+common [Qt display libraries](https://doc.qt.io/qt-6/linux-requirements.html).
+Then continue to [Install and run on Linux](#install-and-run-on-linux).
+
+### Arch Linux and Manjaro
+
+On an up-to-date system, including Omarchy, use pacman.
+
+```bash
+sudo pacman -S --needed portaudio libglvnd libxkbcommon-x11 \
+  xcb-util-cursor xcb-util-keysyms xcb-util-wm
+```
+
+### Ubuntu, Debian, Linux Mint and Pop!_OS
+
+```bash
+sudo apt update
+sudo apt install libportaudio2 libgl1 libxkbcommon-x11-0 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0
+```
+
+### Fedora
+
+```bash
+sudo dnf install portaudio libglvnd-glx libxkbcommon-x11 \
+  xcb-util-cursor xcb-util-keysyms xcb-util-wm
+```
+
+### openSUSE
+
+```bash
+sudo zypper refresh
+sudo zypper install libportaudio2 libGL1 libxkbcommon-x11-0 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1
+```
+
+### Install and run on Linux
+
+If `uv --version` fails, install uv for your account with the
+[official installer](https://docs.astral.sh/uv/getting-started/installation/#standalone-installer).
+Reopen the terminal in the project folder afterward.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+**Keyboard only**
+
+```bash
+uv sync --locked --no-dev
+.venv/bin/python -m laddu --offline --llm off
+```
+
+**Desktop with voice**
+
+```bash
+uv sync --locked --no-dev --extra gui --extra voice
+.venv/bin/python -m laddu.voice.models --wake
+.venv/bin/python -m laddu --gui --desktop --offline --llm off
+```
+
+For volume, brightness, media or folder commands, check the optional
+[Linux desktop utilities](#desktop-controls). If the window fails to open,
+check the display session and the Qt packages above. If the microphone
+fails, check your default input device and PortAudio.
+
+## Check your installation
+
+1. Type `hello` and then `system info`. Laddu should greet you and report
+   your OS and memory. Type `exit` to end a terminal session.
+2. In the desktop window, click the microphone and say “What time is it?”
+   To try hands-free input, enable **Hey Laddu**, wait for the listening
+   indicator, say “Hey Laddu” and pause for the command prompt.
+3. For later launches, open the same project folder and repeat only the last
+   command in your chosen block. Keep the same extras if you run `uv sync`
+   again, since a plain sync can remove optional packages.
+
+Add `--wake` to the desktop launch command to start listening immediately.
+Omit `--desktop` to disable control of other applications and devices.
+For general questions, see [local Qwen](#local-qwen-on-an-8-gb-machine).
+For online browsing, see [browser controls](#browser-controls).
+
 ## Offline mode on an 8 GB machine
 
 Use Laddu's `--offline` flag after installing the packages and models you need.
+For Windows PowerShell, replace `.venv/bin/python` in these examples with
+`.\.venv\Scripts\python.exe`.
 For the lightest session, use the keyboard with AI off. For offline AI,
 install [local Qwen](#local-qwen-on-an-8-gb-machine) once. For the window
 and voice, also complete the [wake setup](#hands-free-wake-mode) and run
